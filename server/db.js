@@ -1,4 +1,4 @@
-﻿// SQLite 数据层（node:sqlite 同步 API，零依赖）
+// SQLite 数据层（node:sqlite 同步 API，零依赖）
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -231,8 +231,10 @@ export function countMain(userId) {
 }
 
 // ── 附近 ────────────────────────────────────────────────────
-export function listAround(lat, lng, { radiusKm = 50, limit = 40 } = {}) {
-  // 先用 1 度网格粗筛，再精算距离（数据量小，够用）
+export function listAround(lat, lng, { radiusKm = 150, limit = 40 } = {}) {
+  // 粗筛框按半径推算：纬度 1 度≈111km，经度随纬度收缩
+  const dLat = radiusKm / 111;
+  const dLng = Math.min(180, radiusKm / Math.max(8, 111 * Math.cos((lat * Math.PI) / 180)));
   const box = db.prepare(`
     SELECT m.*, u.nickname, u.server_key, u.fav_char, u.bio, u.bio_public, u.avatar, u.uid_game, u.uid_public,
            s.name AS server_name, s.short AS server_short, s.color AS server_color
@@ -241,7 +243,7 @@ export function listAround(lat, lng, { radiusKm = 50, limit = 40 } = {}) {
     LEFT JOIN servers s ON s.key = u.server_key
     WHERE m.visible = 1 AND u.banned = 0
       AND m.lat BETWEEN ? AND ? AND m.lng BETWEEN ? AND ?
-  `).all(lat - 1.2, lat + 1.2, lng - 1.4, lng + 1.4);
+  `).all(lat - dLat, lat + dLat, lng - dLng, lng + dLng);
   return box
     .map((m) => ({ ...m, distance: haversine(lat, lng, m.lat, m.lng) }))
     .filter((m) => m.distance <= radiusKm * 1000)

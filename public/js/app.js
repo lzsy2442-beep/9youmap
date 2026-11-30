@@ -10,6 +10,7 @@ const esc = (s) => String(nz(s, '')).replace(/[&<>"']/g, (c) => ({ '&': '&amp;',
 
 const S = {
   unread: 0,
+  radarRadius: 150,
   site: null,
   servers: [],
   cities: [],
@@ -330,18 +331,30 @@ function maybeStormEgg() {
 // ── 附近 / 雷达 ─────────────────────────────────────────────
 async function loadNear() {
   const v = S.map.getView();
+  // 带上用户所在省，后端据此决定搜索半径（新疆/西藏/甘肃/青海放宽到 300 公里）
+  const province = (S.cityCode || '').slice(0, 2);
   try {
-    const data = await api(`/api/map/around?lat=${v.center.lat}&lng=${v.center.lng}&server=${S.serverFilter}`);
+    const data = await api(`/api/map/around?lat=${v.center.lat}&lng=${v.center.lng}`
+      + `&server=${S.serverFilter}&province=${encodeURIComponent(province)}`);
+    S.radarRadius = data.radiusKm || 150;
+    updatePanelNote();
     renderNear(data.near);
   } catch (err) {
     $('#near-list').innerHTML = `<li class="near-item"><span class="near-sub">${esc(err.message)}</span></li>`;
   }
 }
 
+/** 面板底部那行说明：展示当前搜索范围 */
+function updatePanelNote() {
+  const el = $('#panel-note');
+  if (!el || !S.radarRadius) return;
+  el.textContent = `搜索范围约 ${S.radarRadius} 公里 · 同服用铜色标记 · 异服加不了游戏好友`;
+}
+
 function renderNear(list) {
   const ul = $('#near-list');
   if (!list.length) {
-    ul.innerHTML = `<li class="near-item"><span class="near-sub">这片地图暂时没人，把地图拖到城市附近再看看。</span></li>`;
+    ul.innerHTML = `<li class="near-item"><span class="near-sub">${S.radarRadius || 150} 公里内暂时没人，把地图拖到城市附近再看看。</span></li>`;
     return;
   }
   ul.innerHTML = list.map((m) => {

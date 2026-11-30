@@ -1,4 +1,4 @@
-﻿// D1（Cloudflare SQLite）数据层：SQL 与 server/db.js 保持一致，接口全部 async
+// D1（Cloudflare SQLite）数据层：SQL 与 server/db.js 保持一致，接口全部 async
 import { LIMITS, SERVER_MAP } from '../server/constants.js';
 import { LEGAL_HASHES } from './data-legal.js';
 import { getRegion } from './regions.js';
@@ -119,7 +119,9 @@ export function createStore(env) {
       return (await first("SELECT COUNT(*) AS n FROM markers WHERE user_id = ? AND kind = 'umbrella'", userId)).n;
     },
 
-    async listAround(lat, lng, { radiusKm = 50, limit = 40 } = {}) {
+    async listAround(lat, lng, { radiusKm = 150, limit = 40 } = {}) {
+      const dLat = radiusKm / 111;
+      const dLng = Math.min(180, radiusKm / Math.max(8, 111 * Math.cos((lat * Math.PI) / 180)));
       const rows = await all(`
         SELECT m.*, u.nickname, u.server_key, u.fav_char, u.bio, u.bio_public, u.avatar, u.uid_game, u.uid_public,
                s.name AS server_name, s.short AS server_short, s.color AS server_color
@@ -128,7 +130,7 @@ export function createStore(env) {
         LEFT JOIN servers s ON s.key = u.server_key
         WHERE m.visible = 1 AND u.banned = 0
           AND m.lat BETWEEN ? AND ? AND m.lng BETWEEN ? AND ?
-      `, lat - 1.2, lat + 1.2, lng - 1.4, lng + 1.4);
+      `, lat - dLat, lat + dLat, lng - dLng, lng + dLng);
 
       const R = 6371000;
       const toRad = (d) => (d * Math.PI) / 180;

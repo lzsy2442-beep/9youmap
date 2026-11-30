@@ -14,6 +14,7 @@ const NOTICE_CATEGORIES = {
 import { LEGAL_TEXT, LEGAL_HASHES } from './data-legal.js';
 import { SCHEMA_SQL, SEED_SQL } from './data-schema.js';
 import { checkText } from '../server/words.js';
+import { radarRadiusKm } from '../server/radar.js';
 import { createStore } from './db.js';
 import { issueSession, readSession, clearCookie, hashCode, newCode } from './session.js';
 import { sendMailAliyun, aliyunMailConfigFromEnv } from './mail-aliyun.js';
@@ -405,7 +406,9 @@ export default {
         const lng = Number(url.searchParams.get('lng'));
         const mode = url.searchParams.get('server') || 'all';
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return fail(400, 'bad_request', '缺少坐标');
-        let list = await store.listAround(lat, lng, { radiusKm: 50, limit: 60 });
+        const province = url.searchParams.get('province') || (viewer ? viewer.city_code : '');
+        const radiusKm = radarRadiusKm(lat, lng, province);
+        let list = await store.listAround(lat, lng, { radiusKm, limit: 60 });
         if (mode === 'mine' && viewer) list = list.filter((m) => m.server_key === viewer.server_key);
         list.sort((a, b) => {
           const sa = viewer && a.server_key === viewer.server_key ? 0 : 1;
@@ -413,7 +416,7 @@ export default {
           return sa - sb || a.distance - b.distance;
         });
         const near = list.slice(0, 20).map((m) => ({ ...publicMarker(m, viewer), distance: Math.round(m.distance) }));
-        return json({ ok: true, near, count: list.length });
+        return json({ ok: true, near, count: list.length, radiusKm });
       }
 
       if (path === '/api/map/me') {

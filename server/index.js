@@ -17,6 +17,7 @@ import { issueSession, clearCookie, readSession, hashCode, newCode, sendCodeMail
 import { getWeather } from './weather.js';
 import { renderMarkdown } from './md.js';
 import { checkText } from './words.js';
+import { radarRadiusKm } from './radar.js';
 
 store.migrate();
 store.seedIfEmpty();
@@ -457,7 +458,9 @@ const server = http.createServer(async (req, res) => {
       const mode = url.searchParams.get('server') || 'all';
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return fail(res, 400, 'bad_request', '缺少坐标');
       const viewer = readSession(req) ? store.getUserById(readSession(req)) : null;
-      let list = store.listAround(lat, lng, { radiusKm: 50, limit: 60 });
+      const province = url.searchParams.get('province') || (viewer ? viewer.city_code : '');
+      const radiusKm = radarRadiusKm(lat, lng, province);
+      let list = store.listAround(lat, lng, { radiusKm, limit: 60 });
       if (mode === 'mine' && viewer) list = list.filter((m) => m.server_key === viewer.server_key);
       // 同服置顶，再按距离
       list.sort((a, b) => {
@@ -466,7 +469,7 @@ const server = http.createServer(async (req, res) => {
         return sa - sb || a.distance - b.distance;
       });
       const near = list.slice(0, 20).map((m) => ({ ...publicMarker(m, viewer), distance: Math.round(m.distance) }));
-      return json(res, 200, { ok: true, near, count: list.length });
+      return json(res, 200, { ok: true, near, count: list.length, radiusKm });
     }
 
     if (path === '/api/map/me' && method === 'GET') {
