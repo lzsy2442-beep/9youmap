@@ -943,8 +943,8 @@ button, .btn, .chip, .rail-item, .seg, .set-seg button, .link-btn {
 html { --fs: 1.15; }
 html[data-font="s"] { --fs: 1; }
 html[data-font="m"] { --fs: 1.15; }
-html[data-font="l"] { --fs: 1.4; }
-html[data-font="xl"] { --fs: 1.7; }
+html[data-font="l"] { --fs: 1.5; }
+html[data-font="xl"] { --fs: 2.05; }
 html[data-font="l"] .card { width: min(540px, 100%); }
 html[data-font="xl"] .card { width: min(620px, 100%); }
 
