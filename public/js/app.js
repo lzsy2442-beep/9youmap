@@ -1,5 +1,5 @@
-﻿import { PaperMap } from './map.js';
-import { createWeatherFx } from './fx.js';
+import { PaperMap } from './map.js';
+import { createWeatherFx, setFxTheme } from './fx.js';
 
 const $ = (sel) => document.querySelector(sel);
 const isNarrow = () => window.innerWidth <= 720;
@@ -152,13 +152,70 @@ async function boot() {
   }
 }
 
-function initMap() {
-  const tk = (S.site && S.site.tdtTk) || '';
+// ── 昼 / 夜 ────────────────────────────────────────────────
+function bindWorldSwitch() {
+  document.querySelectorAll('.basemap-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!window.JRTheme) return;
+      const want = btn.dataset.world === 'night' ? 'night' : 'day';
+      if (window.JRTheme.get() === want) return;
+      window.JRTheme.set(want, true);
+      toast(want === 'night' ? '夜版 · 底图压暗' : '昼版 · 原色底图');
+    });
+  });
+}
+
+function applyThemeUI(theme) {
+  const night = theme === 'night';
+  const classic = theme === 'classic';
+  const hasTk = !!(S.site && S.site.tdtTk);
+  document.querySelectorAll('.basemap-opt').forEach((b) => {
+    const w = b.dataset.world;
+    b.setAttribute('aria-pressed', String(
+      !classic && ((w === 'night' && night) || (w === 'day' && !night))
+    ));
+    b.title = w === 'night' ? '夜版（底图压暗）' : '昼版（原色底图）';
+  });
+  const counterEl = $('#counter');
+  if (counterEl) counterEl.title = classic ? '经典界面' : (night ? '夜版 · 星图' : '昼版 · 天地图');
+  const footMap = $('#foot-map');
+  const usingTiles = hasTk || useLocalTiles();
+  if (footMap) {
+    footMap.textContent = usingTiles
+      ? (night
+        ? '底图数据 © 天地图 · 夜间压暗'
+        : '底图数据 © 天地图（国家地理信息公共服务平台）')
+      : (night
+        ? '地图：星图底图（无瓦片时退回，海岸线与国界来自 Natural Earth）'
+        : '地图：纸面底图（未配置天地图 Key，不展示任何行政边界）');
+  }
+  // 只有白天用天地图时才需要展示审图号
+  const attrib = $('#foot-attrib');
+  if (attrib) attrib.hidden = night || !hasTk;
+  if (S.map) S.map.setTheme(night ? 'night' : 'day');
+  setFxTheme(night ? 'night' : 'day');
+  // classic 档：CSS 回到旧界面，地图沿用白天的画法（旧配色就是从这里来的）
+}
+
+// 天地图只给白名单域名发图（jiuyoumap.top），本机拿不到 →
+// 本机或 ?localtiles=1 时改用仓库里的瓦片缓存（public/tiles，已被 .gitignore 忽略）
+function useLocalTiles() {
+  const host = location.hostname;
+  const local = host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
+  if (local) return true;
+  return new URLSearchParams(location.search).get('localtiles') === '1';
+}
+
+function initMap() {  const tk = (S.site && S.site.tdtTk) || '';
   const map = new PaperMap($('#map'), {
     cities: S.cities,
     center: { lat: 34.2, lng: 108.9 },
     zoom: isNarrow() ? 3.5 : 4.6,
-    tileUrl: tk ? (z, x, y, layer) => {
+    theme: (window.JRTheme ? window.JRTheme.get() : 'day'),
+    // 本地验收 / 离线开发：?localtiles=1 时用仓库里的瓦片缓存，避开天地图的 Referer 白名单
+    tileUrl: useLocalTiles()
+      ? (z, x, y, layer) => `/tiles/${z}/${x}_${y}_${layer}.png`
+      : tk ? (z, x, y, layer) => {
       const host = `t${(x + y) % 8}`;
       return `https://${host}.tianditu.gov.cn/${layer}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0`
         + `&LAYER=${layer}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles`
@@ -170,14 +227,9 @@ function initMap() {
   });
   S.map = map;
   S.fx = createWeatherFx($('#fx'));
-  $('#basemap-text').textContent = tk ? '天地图' : '纸面';
-  $('#foot-map').textContent = tk
-    ? '底图数据 © 天地图（国家地理信息公共服务平台）'
-    : '地图：纸面底图（未配置天地图 Key，不展示任何行政边界）';
-  // 只有真正用天地图时才需要展示审图号
-  const attrib = $('#foot-attrib');
-  if (attrib) attrib.hidden = !tk;
-  if (tk) $('#btn-basemap').title = '天地图底图已启用';
+  setFxTheme(window.JRTheme ? window.JRTheme.get() : 'day');
+  applyThemeUI(window.JRTheme ? window.JRTheme.get() : 'day');
+  window.addEventListener('jr:theme', (e) => applyThemeUI(e.detail && e.detail.theme));
 }
 
 // ── 比例尺 / 视图变化 ──────────────────────────────────────
@@ -198,11 +250,18 @@ function renderCounter() {
   if (!st) return;
   const total = st.total || 0;
   const players = st.players || 0;
-  $('#counter-text').textContent = total === 0
-    ? (isNarrow() ? '还没人撑伞' : '还没有人撑伞 · 你来当第一个')
-    : (isNarrow()
-      ? `${total} 处 · ${players} 位`
-      : `全球 ${total} 处标记 · ${players} 位司辰${S.me ? '' : ' · 登录后能看到 TA 们'}`);
+  const num = $('#counter-total');
+  const sub = $('#counter-sub');
+  if (num) num.textContent = String(total);
+  if (sub) {
+    if (!total) {
+      sub.textContent = isNarrow() ? '你来当第一个' : '还没有人撑伞 · 你来当第一个';
+    } else if (isNarrow()) {
+      sub.textContent = `${players} 位司辰`;
+    } else {
+      sub.textContent = `${players} 位司辰在图上`;
+    }
+  }
 }
 
 function renderAuthState() {
@@ -294,7 +353,8 @@ function updateWeatherChip() {
   $('#weather-dot').style.background = colors[w.kind] || 'var(--brass)';
   document.body.dataset.weather = w.kind || 'clear';
   document.body.dataset.night = w.isDay ? '0' : '1';
-  if (S.fx) S.fx.set(w.kind || 'off');
+  const fxOverride = new URLSearchParams(location.search).get('fx');
+  if (S.fx) S.fx.set(fxOverride || w.kind || 'off');
 }
 async function loadWeather(cityCode, mock = '') {
   try {
@@ -339,6 +399,14 @@ async function loadNear() {
     S.radarRadius = data.radiusKm || 150;
     updatePanelNote();
     renderNear(data.near);
+    if (S.map && !$('#panel').hidden) {
+      S.map.setRadar({
+        lat: v.center.lat,
+        lng: v.center.lng,
+        km: S.radarRadius,
+        label: '搜索中心'
+      });
+    }
   } catch (err) {
     $('#near-list').innerHTML = `<li class="near-item"><span class="near-sub">${esc(err.message)}</span></li>`;
   }
@@ -351,10 +419,54 @@ function updatePanelNote() {
   el.textContent = `搜索范围约 ${S.radarRadius} 公里 · 同服用铜色标记 · 异服加不了游戏好友`;
 }
 
+
+// 渠道服语义色是按浅底设计的（#7FA8C9 之类），夜里会糊在深色上。
+// 夜版把亮度抬到 62–76%、饱和压到 .28–.5，色相保留，仍然能区分彼此。
+function readableServerColor(hex) {
+  const theme = window.JRTheme ? window.JRTheme.get() : 'day';
+  if (!hex || theme !== 'night') return hex || '';
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l0 = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l0 > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  const L = Math.min(0.80, Math.max(0.70, l0));
+  const S = Math.min(0.45, Math.max(0.24, s));
+  return `hsl(${Math.round(h * 360)} ${Math.round(S * 100)}% ${Math.round(L * 100)}%)`;
+}
+
+
+// 统一的空状态：一个图标 + 一句结论 + 一句怎么办（可选一个动作）
+function emptyState(glyph, title, sub, action) {
+  return `<div class="empty">
+    <svg class="empty-glyph" aria-hidden="true"><use href="#${glyph}"/></svg>
+    <p class="empty-title">${title}</p>
+    ${sub ? `<p class="empty-sub">${sub}</p>` : ''}
+    ${action || ''}
+  </div>`;
+}
+
 function renderNear(list) {
   const ul = $('#near-list');
   if (!list.length) {
-    ul.innerHTML = `<li class="near-item"><span class="near-sub">${S.radarRadius || 150} 公里内暂时没人，把地图拖到城市附近再看看。</span></li>`;
+    ul.innerHTML = `<li class="near-item near-item-empty">${emptyState(
+      'i-radar',
+      '这附近还没有人',
+      `搜索范围 ${S.radarRadius || 150} 公里。把地图拖到你所在的城市，或者换到「仅同服」看看。`
+    )}</li>`;
     return;
   }
   ul.innerHTML = list.map((m) => {
@@ -364,7 +476,7 @@ function renderNear(list) {
       <span class="near-avatar ${same ? 'same' : ''}">${esc((m.nickname || '?').slice(0, 1))}</span>
       <span class="near-main">
         <span class="near-name">${esc(m.nickname)}
-          <span class="badge-server ${same ? '' : 'other'}" style="${same ? `color:${esc(m.serverColor)}` : ''}">${esc(m.serverShort)}</span>
+          <span class="badge-server ${same ? '' : 'other'}" style="${same ? `color:${readableServerColor(m.serverColor)}` : ''}">${esc(m.serverShort)}</span>
         </span>
         <span class="near-sub">${m.kind === 'rabbit' ? '金兔子' : '伞'}${m.favChar ? ' · ' + esc(m.favChar) : ''}${m.label ? ' · ' + esc(m.label) : ''}</span>
       </span>
@@ -386,8 +498,23 @@ function showPanel(open, title) {
   const panel = $('#panel');
   panel.hidden = !open;
   document.body.classList.toggle('panel-open', open);
-  if (open && title) $('#panel-title').textContent = title;
-  if (open) loadNear();
+  if (open && title) {
+    $('#panel-title').textContent = title;
+    const latin = $('#panel-latin');
+    if (latin) latin.textContent = title.indexOf('雷达') !== -1 ? 'Storm Radar' : 'Fellow Travelers';
+  }
+  if (open) {
+    // 打开面板时清掉残留的提示气泡，别压在第一行上
+    const toasts = $('#toasts');
+    if (toasts) toasts.innerHTML = '';
+    loadNear();
+  } else {
+    if (S.map) S.map.setRadar(null);
+    // 面板收起 → 导航回到「地图」
+    document.querySelectorAll('.rail-item').forEach((x) => {
+      x.classList.toggle('on', x.dataset.act === 'map');
+    });
+  }
 }
 
 function openPanel(title) { showPanel(true, title); }
@@ -497,36 +624,37 @@ function openMarkerCard(m) {
   const same = m.sameServer;
   const mine = m.isMine;
   const uidLine = m.uid && same
-    ? `<dt>游戏 UID</dt><dd>${esc(m.uid)} <a href="#" id="copy-uid" class="foot-links">复制</a></dd>`
-    : `<dt>游戏 UID</dt><dd>${same ? '对方没有公开' : '不在同一渠道服，看不到'}</dd>`;
+    ? `<dt>游戏 UID</dt><dd>${esc(m.uid)}<a href="#" id="copy-uid" class="foot-links">复制</a></dd>`
+    : `<dt>游戏 UID</dt><dd>${same ? '对方没有公开' : '不是同一个渠道服，看不到'}</dd>`;
+  const meta = [
+    m.kind === 'rabbit' ? '金兔子' : '一把伞',
+    m.favChar ? `偏爱 · ${esc(m.favChar)}` : '',
+    m.label ? esc(m.label) : ''
+  ].filter(Boolean).join(' · ');
 
   openCard({
-    title: mine ? '这是您的标记' : '遇到一位司辰',
+    title: mine ? '我放下的这把伞' : '遇见一位司辰',
     body: `
       <div class="profile-top">
         <div class="profile-avatar">${esc((m.nickname || '?').slice(0, 1))}</div>
         <div>
           <div class="profile-name">${esc(m.nickname)}
-            <span class="badge-server" style="color:${esc(m.serverColor)}">${esc(m.serverName)}</span>
+            <span class="badge-server" style="color:${readableServerColor(m.serverColor)}">${esc(m.serverName)}</span>
           </div>
-          <div class="profile-meta">
-            <span>${m.kind === 'rabbit' ? '金兔子' : '一把伞'}</span>
-            ${m.favChar ? `<span>本命 · ${esc(m.favChar)}</span>` : ''}
-            ${m.label ? `<span>${esc(m.label)}</span>` : ''}
-          </div>
+          <div class="profile-meta"><span>${meta}</span></div>
         </div>
       </div>
-      ${m.bio ? `<p class="profile-bio">“${esc(m.bio)}”</p>` : ''}
+      ${m.bio ? `<p class="profile-bio">「${esc(m.bio)}」</p>` : ''}
       <dl class="kv">
-        <dt>坐标</dt><dd>${m.lat.toFixed(3)}, ${m.lng.toFixed(3)}<span class="near-sub">（约 500 米精度）</span></dd>
+        <dt>位置</dt><dd>${m.lat.toFixed(3)}, ${m.lng.toFixed(3)}<span class="near-sub">约 500 米精度</span></dd>
         ${uidLine}
       </dl>
-      ${same ? '' : `<p class="tip">您和 TA 在不同的渠道服（TA 在${esc(m.serverName)}）。可以轻敲打招呼，但**游戏里加不了好友**，悬着递伞按钮就是这个原因。</p>`}
-      <p class="tip">只显示模糊后的坐标。请不要根据点位去推测他人的住址。</p>`,
+      ${same ? '' : `<p class="tip">TA 在别的渠道服。想加好友，得在${esc(m.serverName)}里用游戏内昵称找，或者等 TA 也递伞。</p>`}
+      <p class="tip">只显示模糊到 500 米的坐标，请不要据此推测住址。</p>`,
     foot: mine
-      ? `<button class="btn btn-danger" data-del>收回</button>`
-      : `<button class="btn btn-ghost" data-knock>轻敲伞沿</button>
-         <button class="btn btn-primary" data-give ${same ? '' : 'disabled title="不同渠道服无法加游戏好友"'}>递伞</button>
+      ? `<button class="btn btn-danger" data-del>收伞</button>`
+      : `<button class="btn btn-ghost" data-knock>敲一下伞</button>
+         <button class="btn btn-primary" data-give ${same ? '' : 'disabled title="不同渠道服无法在游戏里加好友"'}>递伞</button>
          <button class="btn btn-ghost" data-report>举报</button>`,
     onMount: (body, foot) => {
       const copyBtn = body.querySelector('#copy-uid');
@@ -535,13 +663,13 @@ function openMarkerCard(m) {
         foot.querySelector('[data-del]').onclick = async () => {
           try {
             await api(`/api/map/${m.id}`, { method: 'DELETE' });
-            closeCard(); toast('收回了'); reloadAll();
+            closeCard(); toast('收伞了'); reloadAll();
           } catch (err) { toast(err.message, 'warn'); }
         };
       } else {
         foot.querySelector('[data-knock]').onclick = () => doTouch(m, 'knock');
         const give = foot.querySelector('[data-give]');
-        if (give && !same) give.onclick = () => toast('您和 TA 不在一个服务器，游戏里加不了好友', 'warn');
+        if (give && !same) give.onclick = () => toast('TA 在另一个渠道服，游戏里加不了好友', 'warn');
         else if (give) give.onclick = () => doTouch(m, 'give');
         foot.querySelector('[data-report]').onclick = () => openReport(m);
       }
@@ -551,31 +679,62 @@ function openMarkerCard(m) {
 
 function doTouch(m, kind) {
   const isGive = kind === 'give';
+  const meta = [
+    m.kind === 'rabbit' ? '金兔子' : '一把伞',
+    m.favChar ? `偏爱 · ${esc(m.favChar)}` : '',
+    m.label ? esc(m.label) : ''
+  ].filter(Boolean).join(' · ');
+
   openCard({
-    title: isGive ? '把伞递过去' : '敲一敲伞沿',
+    title: isGive ? '递伞递过去' : '敲一下伞',
     body: `
-      <p class="profile-bio">${isGive
-        ? '对方也向您递伞时，你们会成为「同伞之交」，那时才看得到彼此的 UID。'
-        : '轻轻敲一下，对方会在「箱子」里看到有人来过。'}</p>
-      <label class="field"><span>留句话<em>可选，最多 200 字</em></span>
+      <div class="note-to">
+        <span class="note-ava">${esc((m.nickname || '?').slice(0, 1))}</span>
+        <span>
+          <span class="note-to-name">${esc(m.nickname)}
+            <span class="badge-server" style="color:${readableServerColor(m.serverColor)}">${esc(m.serverShort || m.serverName || '')}</span>
+          </span>
+          <span class="note-to-sub">${meta}</span>
+        </span>
+      </div>
+      <label class="note-field">
         <textarea id="touch-note" maxlength="200" rows="4"
-          placeholder="可以留 QQ / 微信 / 游戏 ID，也可以只是打个招呼"></textarea></label>
-      <p class="form-fine">留言会和这次${isGive ? '递伞' : '敲伞'}一起送到对方那里。
-        请注意：对方能看到这段文字，请不要写不方便公开的内容。</p>`,
-    foot: `<button class="btn btn-ghost" data-cancel>算了</button>
+          placeholder="${isGive ? '留一句方便对方认出你的话，比如 QQ' : '打声招呼就行，对方会在「箱子」里看到'}"></textarea>
+        <span class="note-count"><b id="note-count">0</b> / 200</span>
+      </label>
+      <div class="note-chips">
+        <button type="button" data-fill="同服，加个好友？">同服，加个好友？</button>
+        <button type="button" data-fill="我也在这附近">我也在这附近</button>
+        <button type="button" data-fill="QQ：">留个 QQ</button>
+      </div>
+      <p class="form-fine">${isGive
+        ? '这条留言会和「递伞」一起送到对方那里；对方也递回来，就结为「同伞之交」。'
+        : '只会送一句招呼过去；对方同意后，你才看得到对方的 UID。'}</p>`,
+    foot: `<button class="btn btn-ghost" data-cancel>取消</button>
       <button class="btn ${isGive ? 'btn-primary' : 'btn-ghost'}" data-send>${isGive ? '递过去' : '敲一下'}</button>`,
     onMount: (body, foot) => {
-      foot.querySelector('[data-cancel]').onclick = closeCard;
       const ta = body.querySelector('#touch-note');
+      const counter = body.querySelector('#note-count');
+      foot.querySelector('[data-cancel]').onclick = closeCard;
+
+      ta.addEventListener('input', () => { if (counter) counter.textContent = String(ta.value.length); });
+      body.querySelectorAll('.note-chips button').forEach((b) => {
+        b.onclick = () => {
+          ta.value = ta.value + b.dataset.fill;
+          ta.focus();
+          if (counter) counter.textContent = String(ta.value.length);
+        };
+      });
       setTimeout(() => { try { ta.focus(); } catch { /* 忽略 */ } }, 120);
+
       foot.querySelector('[data-send]').onclick = async () => {
         const note = ta.value.trim();
         try {
           const r = await api('/api/touch', { method: 'POST', body: { markerId: m.id, kind, note } });
           closeCard();
-          if (r.friend) toast('你们互相递了伞，成了同伞之交', 'ok');
-          else if (isGive) toast(note ? '伞和留言都递过去了' : '伞递过去了，等 TA 也递回来', 'ok');
-          else toast(note ? '敲了一下，留言也送到了' : '轻轻碰了一下，TA 只知道伞动了一下');
+          if (r.friend) toast('你们互递了伞，结为「同伞之交」', 'ok');
+          else if (isGive) toast(note ? '伞和留言一起递过去了' : '伞递过去了，等 TA 也递回来', 'ok');
+          else toast(note ? '敲了一下，留言也送到了' : '轻轻敲了一下，TA 只会知道有人来过');
         } catch (err) { toast(err.message, 'warn'); }
       };
     }
@@ -989,10 +1148,12 @@ async function openCase() {
     wide: true,
     title: '箱子',
     body: `
-      <p style="margin:0 0 8px"><a class="btn btn-small" href="/guide" target="_blank" rel="noopener">使用指南 →</a></p>
-      ${['admin', 'site_admin'].includes(u.role)
-        ? '<p style="margin:0 0 10px"><a class="btn btn-small" href="/admin" target="_blank" rel="noopener">进入管理台 →</a></p>'
-        : ''}
+      <div class="case-actions">
+        <a class="btn btn-small" href="/guide" target="_blank" rel="noopener">使用指南 →</a>
+        ${['admin', 'site_admin'].includes(u.role)
+          ? '<a class="btn btn-small" href="/admin" target="_blank" rel="noopener">进入管理台 →</a>'
+          : ''}
+      </div>
       <div class="profile-top">
         <div class="profile-avatar">${esc((u.nickname || '?').slice(0, 1))}</div>
         <div>
@@ -1466,11 +1627,18 @@ async function refreshNoticeDot() {
 const NOTICE_CAT_LABEL = { notice: '公告', maintenance: '维护公告', feature: '功能上新', dev: '开发者提醒' };
 
 function renderNoticeBody(raw) {
-  return esc(raw)
-    .replace(/\n/g, '<br>')
-    .replace(/\[\[img:([a-f0-9]{6,32})\]\]/g, function (_, id) {
-      return '<img class="notice-img" src="/api/media/' + id + '" loading="lazy" alt="">';
-    });
+  const img = (t) => t.replace(/\[\[img:([a-f0-9]{6,32})\]\]/g, (_, id) =>
+    `<img class="notice-img" src="/api/media/${id}" loading="lazy" alt="">`);
+  // 以 · 或 • 开头的行单独成段，换行时按悬挂缩进对齐，长公告更好读。
+  // 这些段落本身是 block，不再补 <br>，否则每条之间会多出一个空行。
+  return String(raw)
+    .split('\n')
+    .map((line) => {
+      const t = img(esc(line));
+      if (/^\s*[一二三四五六七八九十]+、/.test(line)) return `<span class="notice-h">${t}</span>`;
+      return /^\s*[·•]/.test(line) ? `<span class="notice-li">${t}</span>` : `${t}<br>`;
+    })
+    .join('');
 }
 
 async function openNotices() {
@@ -1489,7 +1657,7 @@ async function openNotices() {
 
   const renderList = (cat) => {
     const list = cat === 'all' ? notices : notices.filter((n) => (n.category || 'notice') === cat);
-    if (!list.length) return `<p class="profile-bio">这个分类下还没有公告。</p>`;
+    if (!list.length) return emptyState('i-scroll', '这个分类下还没有公告', '换个分类看看，或者过几天再来。');
     return `<div class="notice-list">${list.map((n) => `
         <article class="notice ${esc(n.level || 'info')}">
           <div class="notice-head">
@@ -1549,9 +1717,7 @@ document.querySelectorAll('[data-zoom]').forEach((b) => {
     else if (act === 'out') S.map.zoomBy(-0.7);
   };
 });
-$('#btn-basemap').onclick = () => {
-  toast((S.site && S.site.tdtTk) ? '当前是天地图底图。未配置 Key 时会用纸面底图。' : '未配置天地图 Key，当前是纸面底图（不展示行政边界）');
-};
+bindWorldSwitch();
 
 // 面板入口统一兜底：异步函数抛错时给出提示，而不是静默没反应
 function runAction(fn) {
