@@ -1,11 +1,16 @@
-﻿{
+{
   "name": "9youmap",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "9友地图 —— 重返未来：1999 同好地图（非官方同人项目）",
-  "engines": { "node": ">=22.5" },
-  "devDependencies": { "wrangler": "^4.0.0" },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "devDependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "wrangler": "^4.169.1"
+  },
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
@@ -16,6 +21,8 @@
     "deploy:cf": "node scripts/build-worker-assets.mjs && wrangler deploy",
     "d1:schema": "wrangler d1 execute jiuyoumap --remote --file=worker/schema.sql",
     "admin": "node scripts/admin.mjs",
+    "preview": "node scripts/preview-server.mjs 4321",
+    "shot": "node scripts/shot.mjs",
     "test": "node scripts/gesture-smoke.mjs && node scripts/fx-smoke.mjs && node scripts/mail-smoke.mjs && node scripts/map-check.mjs"
   }
 }
