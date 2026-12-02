@@ -1,12 +1,15 @@
 {
+  // Cloudflare Worker + 静态资源（Pages/Workers Assets）
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "jiuyoumap",
+  // 注意：name 必须是 9youmap，域名绑在这个 Worker 上，改成别的会部署出一个空 Worker
+  "name": "9youmap",
   "main": "worker/index.js",
   "compatibility_date": "2025-06-01",
   "compatibility_flags": ["nodejs_compat"],
 
+  // 静态文件由 Cloudflare 边缘直接返回；本地 deploy.cmd build 会把 public/ 构建到 dist/
   "assets": {
-    "directory": "./public",
+    "directory": "./dist",
     "binding": "ASSETS"
   },
 
@@ -18,6 +21,10 @@
     }
   ],
 
+  // 普通变量（Git 部署会按本文件重建）
+  // 密钥类一律放 Cloudflare 的 Secret，不写在这里：
+  //   ALIYUN_DM_AK_ID / ALIYUN_DM_AK_SECRET / SESSION_SECRET
+  // 测试白名单不在这里，存在数据库 settings.test_emails，由管理台维护
   "vars": {
     "TDT_TK": "fe66986378af3f8ecbe276808919c8b9",
     "ADMIN_EMAIL": "suyu060416@foxmail.com",
