@@ -1,7 +1,7 @@
-﻿# 依赖
+# 依赖
 node_modules/
 
-# 本地数据与密钥
+# 本地数据与密钥（SQLite、上传的文件、瓦片缓存）
 data/
 !.gitignore
 
@@ -9,6 +9,7 @@ data/
 docs/shots/
 *.log
 *.tmp
+out/
 
 # 编辑器
 .vscode/
@@ -16,7 +17,39 @@ docs/shots/
 .DS_Store
 Thumbs.db
 
-out/
-
 # 构建脚本的下载缓存
 scripts/.cache/
+
+# 设计参考：从官网抓的素材只用于学习，不入库
+docs/ref-1999/raw/
+docs/ref-1999/assets/
+docs/ref-1999/geo/
+docs/ref-1999/shots/
+
+# 原型里复制的字体（仓库 docs/assets/fonts 已有原件）
+design/preview/assets/SourceHanSerifCN-*.otf
+
+# 原型用的天地图瓦片缓存（跑 scripts/fetch-tdt-tiles.py 重新拉）
+design/preview/assets/tdt/
+
+# 本地验收用的天地图瓦片缓存
+public/tiles/
+
+# 回滚备份（本地保留，不进版本库）
+backups/
+
+# 设计参考素材与效果图：体积大、可重新生成
+docs/ref-1999/
+docs/设计效果图/
+
+# 部署产物
+dist/
+# 密钥与凭证：任何情况下都不要进版本库
+AccessKey*
+*Secret*.txt
+*.pem
+*.key
+.env
+.env.*
+credentials*
+HANDOVER.md
