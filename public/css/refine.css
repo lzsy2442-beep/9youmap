@@ -1,0 +1,927 @@
+/* ============================================================
+   第三批打磨：导航图标 / 面板与弹层的边 / 雷达环
+   （图标由 HTML 里的 sprite 提供，这里只管尺寸与颜色）
+   回滚：删掉 index.html 里引用本文件的那一行即可。
+   ============================================================ */
+
+/* ---------- 导航图标：1px 线、24 网格 ---------- */
+
+.rail-glyph {
+  width: 17px;
+  height: 17px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--brass);
+  font-size: 0;           /* 万一有残留字符也不显示 */
+  overflow: visible;
+}
+.rail-item { gap: 5px; }
+.rail-item .rail-glyph { opacity: 0.72; transition: opacity 0.18s ease, transform 0.18s ease; }
+.rail-item:hover .rail-glyph,
+.rail-item.on .rail-glyph { opacity: 1; }
+.rail-item.on .rail-glyph { transform: translateX(1px); }
+
+/* ---------- 面板：一根细边，不要圆角与重影 ---------- */
+
+.panel {
+  border-radius: 2px;
+  border: 1px solid var(--line);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+.panel-head {
+  padding: 16px 16px 11px;
+  align-items: baseline;
+}
+.panel-head h2 {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+}
+.panel-head .icon-btn { align-self: flex-start; }
+.panel-note {
+  font-size: 11px;
+  line-height: 1.8;
+  letter-spacing: 0.02em;
+}
+
+/* 行：实线分隔，悬停时左侧一根铜线从中间展开（不再整块变黄） */
+.near-item {
+  border-bottom: 1px solid var(--line);
+  padding: 11px 10px;
+  position: relative;
+}
+.near-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--brass);
+  transform: scaleY(0);
+  transform-origin: center;
+  transition: transform 0.18s var(--ease);
+}
+.near-item:hover { background: rgba(176, 138, 79, 0.10); }
+.near-item:hover::before { transform: scaleY(1); }
+.near-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  border: 1px solid var(--line);
+}
+
+/* ---------- 弹层：直角、细边、页眉有分量 ---------- */
+
+.card {
+  border-radius: 2px;
+  border: 1px solid var(--line);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.28);
+}
+.card::before { display: none; }
+.card-head {
+  padding: 18px 20px 12px;
+  align-items: baseline;
+}
+.card-head h2 {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+}
+.card-head .icon-btn { align-self: flex-start; }
+.card-body { padding: 16px 20px; }
+.card-foot { padding: 12px 20px 18px; }
+
+/* 弹层与面板里的按钮：胶囊 + 字距，和顶栏的开关同一套语言 */
+.overlay .btn,
+.panel .btn {
+  border-radius: 999px;
+  padding: 9px 18px;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+}
+.overlay .btn-primary,
+.panel .btn-primary { font-weight: 400; }
+
+
+/* 分段：一条下划线，不再是一块实心铜 */
+html[data-theme] .panel .seg {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  padding: 6px 2px 7px;
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  box-shadow: none;
+}
+html[data-theme] .panel .seg:hover { color: var(--ink); background: none; }
+html[data-theme] .panel .seg.on {
+  background: none;
+  color: var(--brass);
+  border-bottom-color: var(--brass);
+  font-weight: 600;
+}
+.panel-head { background: none; }
+
+/* 面板高度跟着内容走，结果少的时候不要留一大片空 */
+.panel {
+  height: auto;
+  max-height: min(72vh, calc(100vh - 200px));
+}
+.panel .near-list { flex: 0 1 auto; max-height: 52vh; }
+.panel[hidden] { display: none; }
+
+
+@media (min-width: 721px) {
+  /* 桌面：右边栏像左边栏一样贴着边缘，从顶栏下一直到页脚上 */
+  html[data-theme] .panel {
+    top: 84px !important;
+    bottom: 44px !important;
+    right: 0 !important;
+    width: 372px !important;
+    max-height: none !important;
+    height: auto !important;
+    border: 0 !important;
+    border-left: 1px solid var(--line) !important;
+    border-radius: 0 !important;
+    box-shadow: -24px 0 60px rgba(0, 0, 0, 0.12) !important;
+    /* 一块纸，只在最左边 28px 里淡出，别让地图的字透上来 */
+    /* 实色打底 + 只在最左边 28px 淡出（用纯色 + 渐变两层，别用 calc 混在渐变里） */
+    background-color: #FBF3E2 !important;
+    background-image: linear-gradient(
+      to left,
+      rgba(251, 243, 226, 0) 0%,
+      rgba(251, 243, 226, 0) 92%,
+      rgba(251, 243, 226, 0.4) 97%,
+      rgba(251, 243, 226, 0.82) 100%
+    ) !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding-top: 6px;
+  }
+  html[data-theme='night'] .panel {
+    background-color: #090C0C !important;
+    background-image: linear-gradient(
+      to left,
+      rgba(9, 12, 12, 0) 0%,
+      rgba(9, 12, 12, 0) 92%,
+      rgba(9, 12, 12, 0.45) 97%,
+      rgba(9, 12, 12, 0.85) 100%
+    ) !important;
+  }
+  /* 面板展开时，缩放控件让位 */
+  /* 侧栏宽 372 + 48 间距：缩放控件永远在它左边 */
+  body.panel-open .zoom,
+  html[data-theme] body.panel-open .zoom { right: 420px !important; }
+  .panel .near-list { flex: 1 1 auto; max-height: none; }
+  .panel .panel-head { padding: 18px 22px 12px; }
+  .panel .panel-filter { padding: 10px 22px 2px; }
+  .panel .panel-note { padding: 12px 22px 16px; }
+  .panel .near-item { padding: 12px 22px; }
+  /* 缩放控件挪到右下角：面板展开时也不会和它打架 */
+  .zoom {
+    top: auto;
+    bottom: 150px;
+    transform: none;
+    right: 16px;
+  }
+}
+
+
+/* ---------- 桌面导航：不要卡片，字直接落在纸/夜上 ---------- */
+
+@media (min-width: 721px) {
+  html[data-theme] .rail {
+    left: 36px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-52%);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    width: auto;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+  /* 一层很淡的雾，不是卡片：让字离开地图也能读 */
+  html[data-theme] .rail::before {
+    content: "";
+    position: absolute;
+    left: -44px;
+    top: -34px;
+    bottom: -34px;
+    width: 216px;
+    z-index: 0;
+    pointer-events: none;
+    background: radial-gradient(74% 60% at 4% 50%, rgba(243, 233, 213, 0.985), rgba(243, 233, 213, 0.55) 46%, rgba(243, 233, 213, 0) 78%);
+  }
+  html[data-theme='night'] .rail::before {
+    background: radial-gradient(74% 60% at 4% 50%, rgba(7, 9, 9, 0.985), rgba(7, 9, 9, 0.55) 46%, rgba(7, 9, 9, 0) 78%);
+  }
+
+  html[data-theme] .rail-item {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 20px 1fr;
+    align-items: center;
+    gap: 13px;
+    width: auto;
+    min-width: 0;
+    padding: 10px 0;
+    background: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    text-align: left;
+    color: var(--ink-soft);
+  }
+  html[data-theme] .rail-item:hover { color: var(--ink); }
+  /* 图标跟着文字走：未选中是墨色，选中才是铜 */
+  html[data-theme] .rail-glyph { width: 19px; height: 19px; opacity: 0.85; color: currentColor; }
+  html[data-theme] .rail-item:hover .rail-glyph { opacity: 1; }
+  html[data-theme] .rail-text { display: flex; flex-direction: column; gap: 3px; }
+  html[data-theme] .rail-name { font-size: 13px; letter-spacing: 0.14em; line-height: 1.15; }
+  html[data-theme] .rail-latin {
+    font-family: "Bodoni Moda", "Times New Roman", serif;
+    font-size: 8px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    line-height: 1;
+    opacity: 0.72;
+  }
+  html[data-theme] .rail-item.on,
+  html[data-theme] .rail-item.on .rail-name,
+  html[data-theme] .rail-item.on .rail-glyph,
+  html[data-theme] .rail-item.on .rail-latin { color: var(--brass) !important; }
+  html[data-theme] .rail-item.on .rail-name { font-weight: 600; }
+  html[data-theme] .rail-item.on .rail-glyph { opacity: 1; }
+  html[data-theme] .rail-item.on::before {
+    content: "";
+    position: absolute;
+    left: -18px;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    transform: translateY(-50%) rotate(45deg);
+    background: var(--brass);
+  }
+  html[data-theme] .rail-dot { left: 15px; top: 7px; }
+}
+
+
+/* ---------- 底部动作：胶囊 + 字距（原来那个方块按钮退役） ---------- */
+
+html[data-theme] .dock { gap: 22px; align-items: center; }
+html[data-theme] .dock .btn {
+  border-radius: 999px;
+  box-shadow: none;
+  font-size: 15px;
+  letter-spacing: 0.2em;
+  padding: 13px 30px;
+  border: 1px solid transparent;
+}
+html[data-theme] .dock .btn-primary {
+  background: none;
+  border: 1px solid var(--brass);
+  color: var(--brass);
+}
+html[data-theme='night'] .dock .btn-primary:hover { background: var(--brass); color: #0B0E0E; }
+html[data-theme='day'] .dock .btn-primary {
+  background: var(--brass);
+  border-color: var(--brass);
+  color: #FBF3E2;
+}
+html[data-theme='day'] .dock .btn-primary:hover { background: var(--rust); border-color: var(--rust); }
+
+html[data-theme] .dock .btn-ghost {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 6px 4px;
+  color: var(--ink-soft);
+  letter-spacing: 0.24em;
+}
+html[data-theme] .dock .btn-ghost:hover { color: var(--ink); border-bottom-color: var(--brass); }
+html[data-theme='day'] .dock .btn-ghost {
+  background: rgba(251, 243, 226, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 12px 26px;
+  color: var(--ink);
+}
+html[data-theme='day'] .dock .btn-ghost:hover { border-color: var(--brass); color: var(--brass); }
+
+/* ---------- 右面板：和左边栏同一套字（中文 + 拉丁副题） ---------- */
+
+html[data-theme] .panel-titles { display: flex; flex-direction: column; gap: 5px; }
+html[data-theme] .panel-head h2 { font-size: 20px; letter-spacing: 0.04em; }
+html[data-theme] .panel-latin {
+  font-family: "Bodoni Moda", "Times New Roman", serif;
+  font-size: 9px;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  opacity: 0.85;
+}
+html[data-theme] .near-name { font-size: 14px; letter-spacing: 0.03em; }
+html[data-theme] .near-sub { font-size: 11px; }
+html[data-theme] .near-dist {
+  font-family: "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+}
+html[data-theme] .panel .icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 0;
+  border: 1px solid var(--line);
+  background: none;
+  box-shadow: none;
+}
+
+/* ---------- 手机：面板贴到底部时去掉上圆角之外的边 ---------- */
+
+@media (max-width: 720px) {
+  /* 手机上底栏只留图标 + 中文，拉丁副题会挤 */
+  .rail-latin { display: none; }
+  .rail-text { align-items: center; }
+  .rail-item .rail-glyph { width: 18px; height: 18px; }
+  .panel { box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.18); }
+  .panel-head { padding: 14px 14px 10px; }
+  .panel-head h2 { font-size: 17px; }
+  .card-head { padding: 14px 14px 10px; }
+  .card-head h2 { font-size: 18px; }
+}
+
+/* 按钮里的图标：和左边栏同一套线条（1.35 线宽、24 网格、圆角端点） */
+.ic {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+  pointer-events: none;
+}
+.zoom-btn .ic { width: 13px; height: 13px; }
+.icon-btn .ic { width: 13px; height: 13px; }
+
+/* ── 公告 / 箱子 这类弹层列表：不要一层层卡片 ───────────────── */
+html[data-theme] .notice-list { gap: 0; }
+html[data-theme] .notice {
+  background: none !important;
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  padding: 14px 2px 15px !important;
+}
+html[data-theme] .notice:first-child { border-top: 0 !important; }
+html[data-theme] .notice.warn,
+html[data-theme] .notice.important { background: none !important; }
+html[data-theme] .notice.warn { border-left: 2px solid var(--brass) !important; padding-left: 12px !important; }
+html[data-theme] .notice.important { border-left: 2px solid var(--rust) !important; padding-left: 12px !important; }
+html[data-theme] .notice-head { margin-bottom: 6px; }
+html[data-theme] .notice-head strong {
+  font-size: calc(14.5px * var(--fs));
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+html[data-theme] .notice-head time {
+  font-size: calc(10px * var(--fs));
+  letter-spacing: 0.16em;
+  color: var(--ink-faint);
+}
+html[data-theme] .notice p {
+  font-size: calc(12.5px * var(--fs));
+  line-height: 1.9;
+  color: var(--ink-soft) !important;
+}
+html[data-theme] .notice { color: var(--ink-soft); }
+html[data-theme] .notice-head strong { color: var(--ink) !important; }
+
+/* 分类小标签：发丝边框，不再是实心块 */
+html[data-theme] .notice .pin,
+html[data-theme] .notice-cat {
+  font-style: normal;
+  font-size: calc(9.5px * var(--fs));
+  letter-spacing: 0.18em;
+  line-height: 1;
+  padding: 3px 6px 4px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: none;
+  color: var(--brass);
+  opacity: 0.85;
+}
+html[data-theme] .notice-cat { color: var(--ink-faint); }
+
+/* 顶部分类：文字 + 铜色下划线，和面板里的「全部 / 仅同服」一致 */
+html[data-theme] .notice-cats {
+  display: flex;
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+  padding-bottom: 0;
+}
+html[data-theme] .notice-cats .chip {
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 6px 0 9px !important;
+  font-size: calc(12.5px * var(--fs));
+  letter-spacing: 0.02em;
+  color: var(--ink-faint);
+}
+html[data-theme] .notice-cats .chip.on {
+  color: var(--brass) !important;
+  box-shadow: inset 0 -1px 0 var(--brass) !important;
+}
+
+/* 弹层：和面板一样是"切出来的一张纸"，不是圆角卡片 */
+html[data-theme] .card {
+  border-radius: 3px !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow) !important;
+}
+html[data-theme] .card-head {
+  padding: 20px 24px 12px !important;
+  border-bottom: 0;
+}
+html[data-theme] .card-head h2 {
+  font-size: calc(19px * var(--fs));
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+html[data-theme] .card-body { padding: 6px 24px 18px !important; }
+html[data-theme] .card-foot {
+  padding: 12px 24px 16px !important;
+  border-top: 1px solid var(--line) !important;
+}
+
+/* ── 弹层里的按钮与输入框：全局只有铜色一个强调色 ───────────────── */
+html[data-theme] .card .btn {
+  border-radius: 999px;
+  box-shadow: none;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  padding: 10px 20px;
+  border-width: 1px;
+}
+html[data-theme] .card .btn:hover { transform: none; }
+html[data-theme] .card .btn-primary {
+  background: var(--brass);
+  border-color: transparent;
+  color: var(--paper);
+}
+html[data-theme] .card .btn-primary:hover { background: var(--brass-lt); }
+html[data-theme] .card .btn-ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme] .card .btn-ghost:hover { border-color: var(--brass); color: var(--brass); }
+/* 获取验证码这种次要动作用铜色描边，不要另起一个蓝色 */
+html[data-theme] .card .btn-small {
+  background: transparent !important;
+  border: 1px solid var(--brass) !important;
+  color: var(--brass) !important;
+  border-radius: 999px !important;
+  padding: 0 16px !important;
+  height: 38px;
+  font-size: calc(12px * var(--fs));
+  letter-spacing: 0.06em;
+}
+html[data-theme] .card .btn-small:hover { background: rgba(219, 111, 57, 0.12) !important; }
+html[data-theme] .card .btn-small:disabled {
+  border-color: var(--line) !important;
+  color: var(--ink-faint) !important;
+  opacity: 1;
+}
+html[data-theme] .card .btn-danger {
+  background: transparent;
+  border-color: var(--rust);
+  color: var(--rust);
+}
+
+/* 输入框：纸色底 + 发丝边，不要白底橄榄边 */
+html[data-theme] .field input,
+html[data-theme] .field select,
+html[data-theme] .card textarea {
+  background: var(--paper-lit) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--ink) !important;
+  border-radius: 2px !important;
+}
+html[data-theme] .field input::placeholder,
+html[data-theme] .card textarea::placeholder { color: var(--ink-faint); }
+html[data-theme] .field input:focus,
+html[data-theme] .field select:focus,
+html[data-theme] .card textarea:focus {
+  border-color: var(--brass) !important;
+  box-shadow: 0 0 0 3px rgba(219, 111, 57, 0.14) !important;
+}
+html[data-theme] .card-head h2 { font-weight: 500 !important; }
+
+/* 不可点的主按钮：别用半透明的实心铜，看着像能点 */
+html[data-theme] .card .btn:disabled,
+html[data-theme] .card .btn[disabled] {
+  background: transparent !important;
+  border-color: var(--line) !important;
+  color: var(--ink-faint) !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+}
+
+/* ── 空状态 / 加载态 ─────────────────────────────────────────── */
+html[data-theme] .near-item-empty {
+  display: block !important;
+  padding: 26px 22px 30px !important;
+  border-top: 0 !important;
+}
+html[data-theme] .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0;
+  padding: 18px 6px 12px;
+}
+html[data-theme] .empty-glyph {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--ink-faint);
+  opacity: 0.7;
+  margin-bottom: 14px;
+}
+html[data-theme] .empty-title {
+  margin: 0;
+  font-size: calc(13.5px * var(--fs));
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+html[data-theme] .empty-sub {
+  margin: 7px 0 0;
+  max-width: 24em;
+  font-size: calc(11.5px * var(--fs));
+  line-height: 1.85;
+  color: var(--ink-faint);
+}
+html[data-theme] .empty .btn {
+  margin-top: 14px;
+  padding: 7px 16px;
+  font-size: calc(12px * var(--fs));
+}
+/* 刷新列表的加载态：三条灰线 */
+html[data-theme] .near-item.skeleton {
+  display: block !important;
+  border-top: 1px solid var(--line);
+  padding: 14px 22px !important;
+}
+html[data-theme] .sk-line {
+  display: block;
+  height: 9px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--line), rgba(0, 0, 0, 0.04), var(--line));
+  background-size: 200% 100%;
+  animation: sk 1.4s linear infinite;
+}
+html[data-theme] .sk-line + .sk-line { margin-top: 8px; width: 62%; }
+@keyframes sk { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+/* 面板里的按钮也走胶囊那套（空状态里的「把视野挪回全国」） */
+html[data-theme] .panel .btn {
+  border-radius: 999px;
+  box-shadow: none;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 8px 18px;
+  font-size: calc(12px * var(--fs));
+}
+html[data-theme] .panel .btn:hover {
+  border-color: var(--brass);
+  color: var(--brass);
+  transform: none;
+}
+
+/* ── 标记卡片 ───────────────────────────────────────────────── */
+html[data-theme] .profile-top { gap: 14px; margin-bottom: 16px; }
+html[data-theme] .profile-avatar {
+  width: 46px; height: 46px;
+  font-size: calc(17px * var(--fs));
+  font-weight: 400;
+  border-radius: 50%;
+  background: var(--paper-lit);
+  border: 1px solid var(--line);
+  color: var(--brass);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+html[data-theme] .profile-name {
+  font-size: calc(16px * var(--fs));
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  gap: 8px;
+}
+html[data-theme] .profile-meta {
+  margin-top: 4px;
+  gap: 4px 10px;
+  letter-spacing: 0.02em;
+}
+html[data-theme] .profile-meta span + span::before {
+  content: "·";
+  margin-right: 10px;
+  color: var(--ink-faint);
+}
+html[data-theme] .profile-bio {
+  font-size: calc(13px * var(--fs));
+  line-height: 1.9;
+  color: var(--ink-soft);
+}
+html[data-theme] .kv {
+  grid-template-columns: max-content 1fr;
+  column-gap: 24px;
+  gap: 0;
+  border-top: 1px solid var(--line);
+  margin: 14px 0;
+  font-size: calc(12.5px * var(--fs));
+}
+html[data-theme] .kv dt,
+html[data-theme] .kv dd {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+html[data-theme] .kv dt { color: var(--ink-faint); letter-spacing: 0.04em; white-space: nowrap; }
+html[data-theme] .kv dd { color: var(--ink); }
+html[data-theme] .kv dd .near-sub { margin-left: 8px; }
+html[data-theme] .tip {
+  font-size: calc(11px * var(--fs));
+  line-height: 1.85;
+  color: var(--ink-faint);
+}
+
+/* ── 留言框（递伞 / 敲一下） ─────────────────────────────────── */
+html[data-theme] .note-to {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 2px 0 15px;
+}
+html[data-theme] .note-ava {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--paper-lit);
+  border: 1px solid var(--line);
+  color: var(--brass);
+  font-size: calc(14px * var(--fs));
+  flex: none;
+}
+html[data-theme] .note-to-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: calc(13.5px * var(--fs));
+  color: var(--ink);
+}
+html[data-theme] .note-to-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: calc(11px * var(--fs));
+  color: var(--ink-faint);
+  letter-spacing: 0.02em;
+}
+html[data-theme] .note-field { position: relative; display: block; }
+html[data-theme] .note-field textarea {
+  width: 100%;
+  min-height: 118px;
+  resize: none;
+  padding: 12px 14px 30px;
+  font-family: var(--serif);
+  font-size: calc(13px * var(--fs));
+  line-height: 1.9;
+  color: var(--ink);
+  background: var(--paper-lit) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 2px;
+  outline: none;
+  transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+html[data-theme] .note-field textarea::placeholder { color: var(--ink-faint); }
+html[data-theme] .note-field textarea:focus {
+  border-color: var(--brass) !important;
+  box-shadow: 0 0 0 3px rgba(219, 111, 57, 0.14);
+}
+html[data-theme] .note-count {
+  position: absolute;
+  right: 20px;
+  bottom: 8px;
+  font-size: calc(10px * var(--fs));
+  letter-spacing: 0.12em;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+html[data-theme] .note-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 2px;
+}
+html[data-theme] .note-chips button {
+  font-family: var(--serif);
+  font-size: calc(11px * var(--fs));
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: color 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+html[data-theme] .note-chips button:hover { color: var(--brass); border-color: var(--brass); }
+
+/* ── 字号：把之前写死 px 的元件接上 --fs ─────────────────────────
+   --ui 比 --fs 收敛一点（×0.8），这样"特大"时标题不会炸开，
+   但导航、面板、标签这些该大的地方会真的变大。 */
+html { --ui: calc(1 + (var(--fs) - 1) * 0.8); }
+
+/* 左侧导航 */
+html[data-theme] .rail-name { font-size: calc(13px * var(--ui)); }
+html[data-theme] .rail-latin { font-size: calc(8px * var(--ui)); }
+html[data-theme] .rail-item { grid-template-columns: calc(20px * var(--ui)) 1fr; gap: calc(11px * var(--ui)); }
+html[data-theme] .rail-glyph { width: calc(20px * var(--ui)); height: calc(20px * var(--ui)); }
+
+/* 右侧栏 */
+html[data-theme] .panel-head h2 { font-size: calc(20px * var(--ui)); }
+html[data-theme] #panel-latin { font-size: calc(9px * var(--ui)); letter-spacing: 0.3em; }
+html[data-theme] .near-name { font-size: calc(14px * var(--ui)); }
+html[data-theme] .near-sub { font-size: calc(11px * var(--ui)); }
+html[data-theme] .near-dist { font-size: calc(12.5px * var(--ui)); }
+html[data-theme] .badge-server { font-size: calc(9.5px * var(--ui)); }
+html[data-theme] .panel-note { font-size: calc(11px * var(--ui)); }
+
+/* 顶栏 */
+html[data-theme] .chrome-top .brand-name { font-size: calc(19px * var(--ui)); }
+html[data-theme] .chrome-top .brand-sub { font-size: calc(7px * var(--ui)); }
+html[data-theme] .chrome-top .counter-num { font-size: calc(16px * var(--ui)); }
+html[data-theme] .chrome-top .counter-sub { font-size: calc(10.5px * var(--ui)); }
+html[data-theme] .chrome-top .chip { font-size: calc(11.5px * var(--ui)); }
+html[data-theme] .chrome-top .basemap-opt { font-size: calc(10.5px * var(--ui)); }
+
+/* 底栏与空状态 */
+html[data-theme] .dock .btn { font-size: calc(14px * var(--ui)); }
+html[data-theme] .empty-title { font-size: calc(13.5px * var(--ui)); }
+html[data-theme] .empty-sub { font-size: calc(11.5px * var(--ui)); }
+html[data-theme] .note-chips button { font-size: calc(11px * var(--ui)); }
+
+/* ── 特大字号下的上限 ─────────────────────────────────────────
+   字号要真的变大，但顶栏/页脚/底栏是"框架"，太大会把地图挤没。
+   这里给它们加 clamp：跟着变大，到上限就停。 */
+html[data-theme] .chrome-top .brand-name { font-size: clamp(19px, calc(19px * var(--ui)), 30px); }
+html[data-theme] .chrome-top .brand-sub { font-size: clamp(7px, calc(7px * var(--ui)), 10px); }
+html[data-theme] .chrome-top .counter-num { font-size: clamp(16px, calc(16px * var(--ui)), 24px); }
+html[data-theme] .chrome-top .counter-sub { font-size: clamp(10.5px, calc(10.5px * var(--ui)), 15px); }
+html[data-theme] .chrome-top .chip { font-size: clamp(11.5px, calc(11.5px * var(--ui)), 16px); }
+html[data-theme] .chrome-top .basemap-opt { font-size: clamp(10.5px, calc(10.5px * var(--ui)), 15px); }
+html[data-theme] .rail-name { font-size: clamp(13px, calc(13px * var(--ui)), 24px); }
+html[data-theme] .rail-latin { font-size: clamp(8px, calc(8px * var(--ui)), 13px); }
+html[data-theme] .panel-head h2 { font-size: clamp(20px, calc(20px * var(--ui)), 28px); }
+html[data-theme] .near-name { font-size: clamp(14px, calc(14px * var(--ui)), 20px); }
+html[data-theme] .near-sub { font-size: clamp(11px, calc(11px * var(--ui)), 15px); }
+html[data-theme] .dock .btn {
+  font-size: clamp(14px, calc(14px * var(--ui)), 19px);
+  padding: clamp(10px, calc(10px * var(--ui)), 15px) clamp(20px, calc(20px * var(--ui)), 30px);
+}
+/* 页脚：放大但封顶，并且不折行——折了会压住底栏 */
+html[data-theme] .foot,
+html[data-theme] footer {
+  font-size: clamp(10px, calc(11px * var(--ui)), 14px) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.5;
+}
+html[data-theme] #foot-map,
+html[data-theme] #foot-attrib,
+html[data-theme] .foot-links {
+  font-size: clamp(10px, calc(11px * var(--ui)), 14px) !important;
+}
+
+/* 弹层按钮也跟着放大（之前只有底栏和面板接了 --ui） */
+html[data-theme] .card .btn { font-size: clamp(14px, calc(14px * var(--ui)), 22px); }
+html[data-theme] .card .btn-small { font-size: clamp(12px, calc(12px * var(--ui)), 18px); height: auto; padding: 8px 16px !important; }
+
+/* 手机上「框架」不能再涨：底部导航和底栏就那么高，涨了就压在一起 */
+@media (max-width: 720px) {
+  html[data-theme] .rail-name {
+    font-size: clamp(10px, calc(10px * var(--ui)), 13px) !important;
+    letter-spacing: 0.06em !important;
+  }
+  html[data-theme] .rail-latin { display: none !important; }
+  html[data-theme] .rail-item { grid-template-columns: 1fr !important; justify-items: center; gap: 0 !important; }
+  html[data-theme] .dock .btn {
+    font-size: clamp(12px, calc(13px * var(--ui)), 16px) !important;
+    padding: 9px 18px !important;
+  }
+  html[data-theme] .chrome-top .brand-name { font-size: clamp(16px, calc(16px * var(--ui)), 22px) !important; }
+  html[data-theme] .chrome-top .counter-num { font-size: clamp(15px, calc(15px * var(--ui)), 20px) !important; }
+}
+
+/* 手机：把底部导航的高度钉死，字号再大也不往上顶，否则会压到「撑起你的伞」 */
+@media (max-width: 720px) {
+  html[data-theme] .rail {
+    height: 58px !important;
+    padding: 5px !important;
+    align-items: stretch;
+  }
+  html[data-theme] .rail-item {
+    height: 46px !important;
+    min-height: 0 !important;
+    padding: 4px 4px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 3px !important;
+  }
+  html[data-theme] .rail-name {
+    font-size: clamp(11px, calc(11px * var(--ui)), 15px) !important;
+    line-height: 1 !important;
+    letter-spacing: 0.02em !important;
+  }
+  html[data-theme] .rail-glyph {
+    width: clamp(14px, calc(14px * var(--ui)), 17px) !important;
+    height: clamp(14px, calc(14px * var(--ui)), 17px) !important;
+  }
+  html[data-theme] .foot {
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+  }
+}
+
+/* 公告正文里以 · 开头的行：悬挂缩进，长句换行不会顶到最左边 */
+html[data-theme] .notice-li {
+  display: block;
+  padding-left: 1.1em;
+  text-indent: -1.1em;
+}
+
+/* 公告正文里「一、二、三、」开头的行当作小节标题：换色、留白、稍微加重 */
+html[data-theme] .notice-h {
+  display: block;
+  margin: 15px 0 3px;
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+html[data-theme] .notice-h:first-child { margin-top: 0; }
+
+/* 箱子顶部两个入口：并排，别叠在一起 */
+html[data-theme] .case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+html[data-theme] .case-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.2;
+  margin: 0;
+}
