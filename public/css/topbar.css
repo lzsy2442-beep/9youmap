@@ -1,0 +1,240 @@
+/* ============================================================
+   顶栏（第二批）
+   ------------------------------------------------------------
+   和第一版「卡片浮在图上」不同：这里把顶栏做成一条透明的画框边，
+   字直接落在纸上（昼）/ 落在夜里（夜），没有品牌卡片、没有胶囊计数。
+   只覆盖 .chrome-top 内部；回滚：删掉 index.html 里引用本文件的那一行。
+   ============================================================ */
+
+.chrome-top {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 96px;
+  padding: 26px 40px 0;
+  align-items: flex-start;
+  background: linear-gradient(to bottom, rgba(243, 233, 213, 0.96), rgba(243, 233, 213, 0.82) 42%, rgba(243, 233, 213, 0.34) 72%, rgba(243, 233, 213, 0));
+  border-bottom: 0;
+}
+
+/* 品牌：两行字，没有底 */
+.chrome-top .brand {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  /* style.css 给 .brand 加了 backdrop-filter，会在顶栏上糊出一块矩形 */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-decoration: none;
+  color: #2C2419;
+}
+.chrome-top .brand,
+.chrome-top .brand:hover,
+.chrome-top .brand:focus,
+.chrome-top .brand * { text-decoration: none; border: 0; box-shadow: none; }
+.chrome-top .brand-name {
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.12em;
+  color: inherit;
+}
+.chrome-top .brand-sub {
+  font-family: "Bodoni Moda", "Times New Roman", serif;
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.44em;
+  text-transform: uppercase;
+  color: rgba(44, 36, 25, 0.55);
+  padding-left: 2px;
+}
+
+/* 计数：一根铜三角 + 数字 + 一根竖线 */
+.chrome-top .counter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 0 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: #4A3E33;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.chrome-top .tri {
+  width: 0;
+  height: 0;
+  border-left: 5px solid #A9551F;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  transform: translateY(-2px);
+  flex: none;
+}
+.chrome-top .counter-num {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  color: #2C2419;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.chrome-top .counter-unit { color: #4A3E33; }
+.chrome-top .counter-sep {
+  width: 1px;
+  height: 13px;
+  background: rgba(44, 36, 25, 0.22);
+  transform: translateY(-1px);
+}
+.chrome-top .counter-sub { color: #6B5B4B; }
+.chrome-top .counter-dot { display: none; }
+
+/* 右：天气 + 底图分段 */
+.chrome-top .top-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding-top: 2px;
+}
+.chrome-top .chip {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 0 0 3px;
+  font-size: 13px;
+  color: #4A3E33;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+.chrome-top .chip:hover { color: #2C2419; border-bottom-color: rgba(44, 36, 25, 0.3); background: none; box-shadow: none; }
+.chrome-top .chip-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #8C7C66;
+}
+
+.chrome-top .basemap {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(44, 36, 25, 0.18);
+  border-radius: 999px;
+  padding: 2px 3px 2px 10px;
+}
+.chrome-top .basemap-label {
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+  color: rgba(44, 36, 25, 0.5);
+  margin-right: 6px;
+  text-transform: uppercase;
+}
+.chrome-top .basemap-opt {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 9px 4px;
+  font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: #6B5B4B;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+.chrome-top .basemap-opt:hover { color: #2C2419; }
+.chrome-top .basemap-opt[aria-pressed="true"] { color: #A9551F; background: rgba(169, 85, 31, 0.09); }
+
+/* ---------- 夜：同一套结构，字落在夜里 ---------- */
+
+html[data-theme='night'] .chrome-top {
+  background: linear-gradient(to bottom, rgba(7, 9, 9, 0.94), rgba(7, 9, 9, 0.78) 42%, rgba(7, 9, 9, 0.3) 72%, rgba(7, 9, 9, 0));
+  border-bottom: 0;
+}
+html[data-theme='night'] .chrome-top .brand { color: #EDE2D2; }
+html[data-theme='night'] .chrome-top .brand-sub { color: rgba(237, 226, 210, 0.5); }
+html[data-theme='night'] .chrome-top .counter { color: #BBA893; }
+html[data-theme='night'] .chrome-top .counter-num { color: #EDE2D2; }
+html[data-theme='night'] .chrome-top .counter-unit { color: #BBA893; }
+html[data-theme='night'] .chrome-top .counter-sub { color: #8C8378; }
+html[data-theme='night'] .chrome-top .counter-sep { background: rgba(237, 226, 210, 0.22); }
+html[data-theme='night'] .chrome-top .tri { border-left-color: #DB6F39; }
+html[data-theme='night'] .chrome-top .chip { color: #BBA893; }
+html[data-theme='night'] .chrome-top .chip:hover { color: #EDE2D2; border-bottom-color: rgba(237, 226, 210, 0.3); }
+html[data-theme='night'] .chrome-top .basemap { border-color: rgba(237, 226, 210, 0.18); }
+html[data-theme='night'] .chrome-top .basemap-label { color: rgba(237, 226, 210, 0.45); }
+html[data-theme='night'] .chrome-top .basemap-opt { color: #8C8378; }
+html[data-theme='night'] .chrome-top .basemap-opt:hover { color: #EDE2D2; }
+html[data-theme='night'] .chrome-top .basemap-opt[aria-pressed="true"] {
+  color: #DB6F39;
+  background: rgba(219, 111, 57, 0.12);
+}
+
+/* ---------- 手机 ---------- */
+
+@media (max-width: 720px) {
+  .chrome-top {
+    top: 0;
+    left: 0;
+    right: 0;
+    gap: 0;
+    height: 64px;
+    padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 0;
+    align-items: flex-start;
+  }
+  .chrome-top .brand { padding: 0; flex: none; }
+  .chrome-top .brand-sub { display: block; }
+  .chrome-top .counter { flex: none; max-width: none; padding: 0; }
+  .chrome-top .chip {
+    min-height: 0;
+    padding: 0 0 2px;
+    /* style.css 里 .chip 的纸底/描边会漏到手机上，这里必须压住 */
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .chrome-top .brand-name { font-size: 19px; letter-spacing: 0.1em; }
+  .chrome-top .brand-sub { font-size: 7px; letter-spacing: 0.26em; }
+  .chrome-top .counter {
+    position: static;
+    transform: none;
+    margin-left: auto;
+    margin-right: 12px;
+    gap: 6px;
+    padding-top: 2px;
+    font-size: 11px;
+  }
+  .chrome-top .counter-num { font-size: 16px; }
+  .chrome-top .counter-sep,
+  .chrome-top .counter-unit { display: none; }
+  .chrome-top .counter-sub { font-size: 10.5px; letter-spacing: 0.02em; }
+  .chrome-top .top-actions { gap: 10px; padding-top: 0; }
+  .chrome-top .chip { font-size: 11.5px; gap: 5px; }
+  .chrome-top .basemap { padding: 1px 2px 1px 6px; }
+  .chrome-top .basemap-label { display: none; }
+  .chrome-top .basemap-opt { font-size: 10.5px; padding: 2px 7px 3px; letter-spacing: 0.06em; }
+}
+
+/* 窄屏放不下三段信息：计数让位，品牌与开关留下 */
+@media (max-width: 430px) {
+  .chrome-top .counter { display: none; }
+  .chrome-top .top-actions { margin-left: auto; }
+}
