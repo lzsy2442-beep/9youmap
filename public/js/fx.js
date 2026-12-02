@@ -32,6 +32,14 @@ const SNOW = {
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
+// 雨雪的颜色要分昼/夜：白天是冷灰压在米色纸面上，夜里要提亮，不然看不见
+const TINT = {
+  day: { rain: '104, 118, 132', storm: '84, 98, 112', snowShadow: '64, 82, 100', alpha: 1 },
+  night: { rain: '186, 202, 214', storm: '198, 214, 224', snowShadow: '0, 0, 0', alpha: 0.72 }
+};
+let fxTheme = 'day';
+export function setFxTheme(t) { fxTheme = t === 'night' ? 'night' : 'day'; }
+
 export function createWeatherFx(canvas) {
   const ctx = canvas.getContext('2d');
   let mode = 'off';
@@ -110,13 +118,14 @@ export function createWeatherFx(canvas) {
 
     if (mode === 'rain' || mode === 'storm') {
       const cfg = mode === 'storm' ? STORM : RAIN;
+      const T = TINT[fxTheme] || TINT.day;
       ctx.lineCap = 'round';
       for (const p of parts) {
         p.y += p.speed * dt;
         p.x -= p.speed * cfg.slant * dt;
         if (p.y > h + 30) { Object.assign(p, makeRain(cfg)); p.y = -30; }
         if (p.x < -60) p.x = w + 40;
-        ctx.strokeStyle = `rgba(${cfg.color}, ${p.alpha})`;
+        ctx.strokeStyle = `rgba(${mode === 'storm' ? T.storm : T.rain}, ${p.alpha * T.alpha})`;
         ctx.lineWidth = p.width;
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
@@ -143,7 +152,7 @@ export function createWeatherFx(canvas) {
         if (p.x > w + 10) p.x = -10;
         // 先画一圈浅灰投影，雪花在米色纸面上才不会糊掉
         ctx.beginPath();
-        ctx.fillStyle = `rgba(64, 82, 100, ${p.alpha * 0.2})`;
+        ctx.fillStyle = `rgba(${(TINT[fxTheme] || TINT.day).snowShadow}, ${p.alpha * 0.2})`;
         ctx.arc(p.x + 0.7, p.y + 0.9, p.r * 1.85, 0, Math.PI * 2);
         ctx.fill();
         // 再画雪芯
