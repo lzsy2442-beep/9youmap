@@ -1,12 +1,12 @@
 ﻿// 9友地图 · HTTP 服务（零依赖：node:http + node:sqlite）
 import http from 'node:http';
-import { readFileSync, existsSync, statSync, createReadStream } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, createReadStream } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 
 import {
-  PORT, HOST, PUBLIC_DIR, LEGAL_DIR, SITE_NAME, TDT_TK,
+  PORT, HOST, PUBLIC_DIR, DATA_DIR, LEGAL_DIR, SITE_NAME, TDT_TK,
   SERVERS, SERVER_MAP, LEGAL_DOCS, DOC_VERSION, DOC_HASHES,
   REQUIRED_CONSENTS, LIMITS, DEV_NO_MAIL
 } from './config.js';
@@ -159,6 +159,52 @@ function userConsentView(userId) {
   };
 }
 
+// ── 本机瓦片代理 ────────────────────────────────────────────
+// 天地图的浏览器端 Key 只授权 jiuyoumap.top；本机 127.0.0.1 直连会 403。
+// 这里由服务端带上白名单 Referer 取一次，落盘到 data/tiles/ 之后就直接读本地。
+const TILE_CACHE = join(DATA_DIR, 'tiles');
+function serveTileProxy(req, res, urlPath) {
+  const m = urlPath.match(/^\/tiles\/(\d+)\/(\d+)_(\d+)_(vec|cva)\.png$/);
+  if (!m) return false;
+  const [, z, x, y, layer] = m;
+  const rel = join(z, `${x}_${y}_${layer}.png`);
+  const cached = join(TILE_CACHE, rel);
+  const fromPublic = join(PUBLIC_DIR, 'tiles', rel);
+  if (existsSync(cached) && statSync(cached).isFile()) {
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
+    createReadStream(cached).pipe(res);
+    return true;
+  }
+  if (existsSync(fromPublic) && statSync(fromPublic).isFile()) {
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
+    createReadStream(fromPublic).pipe(res);
+    return true;
+  }
+  const url = `https://t0.tianditu.gov.cn/${layer}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0`
+    + `&LAYER=${layer}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles`
+    + `&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&tk=${encodeURIComponent(TDT_TK)}`;
+  // 天地图会挑 UA：非浏览器 UA 即使 Referer 对了也 403
+  fetch(url, {
+    headers: {
+      referer: 'https://jiuyoumap.top/',
+      'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+        + '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+    }
+  })
+    .then(async (r) => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const buf = Buffer.from(await r.arrayBuffer());
+      try {
+        mkdirSync(join(TILE_CACHE, z), { recursive: true });
+        writeFileSync(cached, buf);
+      } catch {}
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
+      res.end(buf);
+    })
+    .catch(() => fail(res, 404, 'tile_unavailable', '取不到瓦片'));
+  return true;
+}
+
 // ── 静态文件 ────────────────────────────────────────────────
 function serveStatic(req, res, urlPath) {
   const rel = normalize(urlPath).replace(/^([/\\])+/, '');
@@ -183,7 +229,8 @@ function legalDoc(slug) {
   if (!meta) return null;
   const file = join(LEGAL_DIR, meta.file);
   if (!existsSync(file)) return null;
-  const md = readFileSync(file, 'utf8');
+  // 去掉 BOM：Windows 编辑器另存会把 BOM 写进来，导致首行 `# 标题` 不被当成标题
+  const md = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   const doc = {
     ...meta,
     version: DOC_VERSION,
@@ -205,6 +252,8 @@ function legalPageHtml(slug) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${doc.title} · ${SITE_NAME}</title>
 <link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/theme.css">
+<script src="/js/theme.js"></script>
 </head><body class="legal-body">
 <header class="legal-top">
   <a class="legal-back" href="/">← 回到地图</a>
@@ -836,6 +885,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ── 静态 ────────────────────────────────────────────────
+    if (method === 'GET' && path.startsWith('/tiles/') && serveTileProxy(req, res, path)) return;
     if (method === 'GET' && serveStatic(req, res, path === '/' ? '/index.html' : path)) return;
 
     return fail(res, 404, 'not_found', '页面不存在');
