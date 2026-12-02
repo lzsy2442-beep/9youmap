@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -9,10 +9,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="9友地图">
 <meta name="format-detection" content="telephone=no">
-<link rel="manifest" href="/manifest.webmanifest">`n<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
 <title>9友地图 · 司辰的伞</title>
 <meta name="description" content="非官方同人项目：在荒原地图上撑起你的伞，找到同服的司辰。">
+<script src="/js/theme.js?v=20261202d"></script>
 <link rel="stylesheet" href="/css/style.css?v=20261130a">
+<!-- 昼 / 夜：默认按本地时间 7:00–18:00 昼版；手动切过会记住。回滚删这一行 + 下一行的脚本即可 -->
+<link rel="stylesheet" href="/css/theme.css?v=20261202d">
+<link rel="stylesheet" href="/css/topbar.css?v=20261202d">
+<link rel="stylesheet" href="/css/refine.css?v=20261202d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23EFE4CC'/%3E%3Cpath d='M6 16q10-12 20 0-5-3-10 0-5-3-10 0z' fill='%23B08A4F' stroke='%232C2419' stroke-width='1.2'/%3E%3Cpath d='M16 16v8q0 3 3 3' fill='none' stroke='%232C2419' stroke-width='1.4'/%3E%3C/svg%3E">
 </head>
 <body data-weather="clear">
@@ -25,42 +31,78 @@
 
 <!-- 顶部 -->
 <header class="chrome chrome-top">
-  <div class="brand">
+  <a class="brand" href="/" aria-label="9友地图 首页">
     <span class="brand-name">9友地图</span>
-    <span class="brand-sub">司辰的伞</span>
-  </div>
+    <span class="brand-sub">The Umbrella Atlas</span>
+  </a>
   <div class="counter" id="counter" title="全球标记数">
-    <span class="counter-dot"></span>
-    <span id="counter-text">正在清点…</span>
+    <span class="tri" aria-hidden="true"></span>
+    <b class="counter-num" id="counter-total">…</b>
+    <span class="counter-unit">处标记</span>
+    <span class="counter-sep" aria-hidden="true"></span>
+    <span class="counter-sub" id="counter-sub">正在清点</span>
   </div>
   <div class="top-actions">
     <button class="chip" id="btn-weather" type="button" aria-live="polite">
       <span class="chip-dot" id="weather-dot"></span>
       <span id="weather-text">天气</span>
     </button>
-    <button class="chip" id="btn-basemap" type="button" title="切换底图">
-      <span id="basemap-text">纸面</span>
-    </button>
+    <div class="basemap" role="group" aria-label="底图">
+      <span class="basemap-label">主题</span>
+      <button class="basemap-opt" type="button" data-world="night" aria-pressed="false">夜</button>
+      <button class="basemap-opt" type="button" data-world="day" aria-pressed="true">昼</button>
+    </div>
   </div>
 </header>
 
 <!-- 左：孤屿导航 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-map" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/>
+    <path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/>
+  </symbol>
+  <symbol id="i-radar" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.6"/>
+    <path d="M12 12l6.4-6.4"/><circle cx="12" cy="12" r="0.9" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24">
+    <path d="M4 8h5M14.5 8H20M4 16h9.5M19 16h1"/>
+    <circle cx="11.6" cy="8" r="2.1"/><circle cx="16.2" cy="16" r="2.1"/>
+  </symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-envelope" viewBox="0 0 24 24">
+    <rect x="2.5" y="5.5" width="19" height="13"/><path d="M2.5 6.5L12 13.5l9.5-7"/>
+  </symbol>
+  <symbol id="i-case" viewBox="0 0 24 24">
+    <rect x="2.5" y="7.5" width="19" height="12.5"/><path d="M2.5 12h19M9 7.5V5.2h6v2.3"/>
+  </symbol>
+  <symbol id="i-scroll" viewBox="0 0 24 24">
+    <path d="M5 4.5h12.5v15H5z"/><path d="M17.5 7.5h1.8v12H8.2"/>
+    <path d="M8 9h6.5M8 12.5h6.5M8 16h4"/>
+  </symbol>
+</svg>
+
 <nav class="rail" id="rail" aria-label="功能">
-  <button class="rail-item" data-act="map" type="button" title="回到全国视野"><span class="rail-glyph">◈</span><span>地图</span></button>
-  <button class="rail-item" data-act="radar" type="button"><span class="rail-glyph">◎</span><span>雷达</span></button>
+  <button class="rail-item on" data-act="map" type="button" title="回到全国视野"><svg class="rail-glyph" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-map"/></svg><span class="rail-text"><span class="rail-name">地图</span><span class="rail-latin">Atlas</span></span></button>
+  <button class="rail-item" data-act="radar" type="button"><svg class="rail-glyph" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-radar"/></svg><span class="rail-text"><span class="rail-name">雷达</span><span class="rail-latin">Radar</span></span></button>
   <button class="rail-item" data-act="notices" type="button">
-    <span class="rail-glyph">✉</span><span>公告</span>
+    <svg class="rail-glyph" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-envelope"/></svg><span class="rail-text"><span class="rail-name">公告</span><span class="rail-latin">Notice</span></span>
     <i class="rail-dot" id="notice-dot" hidden></i>
   </button>
-  <button class="rail-item" data-act="case" type="button" title="我的箱子：资料、标记、同伞之交"><span class="rail-glyph">▤</span><span>箱子</span></button>
-  <button class="rail-item" data-act="legal" type="button"><span class="rail-glyph">§</span><span>条款</span></button>
+  <button class="rail-item" data-act="case" type="button" title="我的箱子：资料、标记、同伞之交"><svg class="rail-glyph" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-case"/></svg><span class="rail-text"><span class="rail-name">箱子</span><span class="rail-latin">Case</span></span></button>
+  <button class="rail-item" data-act="legal" type="button"><svg class="rail-glyph" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scroll"/></svg><span class="rail-text"><span class="rail-name">条款</span><span class="rail-latin">Terms</span></span></button>
 </nav>
 
 <!-- 右：附近面板 -->
 <aside class="panel" id="panel" hidden>
   <div class="panel-head">
-    <h2 id="panel-title">这片地图里的司辰</h2>
-    <button class="icon-btn" id="panel-close" type="button" aria-label="收起">×</button>
+    <div class="panel-titles">
+      <h2 id="panel-title">这片地图里的司辰</h2>
+      <span class="panel-latin" id="panel-latin">Fellow Travelers</span>
+    </div>
+    <button class="icon-btn" id="panel-close" type="button" aria-label="收起"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <div class="panel-filter">
     <button class="seg on" data-server="all" type="button">全部</button>
@@ -72,11 +114,11 @@
 
 <!-- 右：比例尺与缩放 -->
 <div class="zoom" id="zoom" aria-label="地图比例尺" role="group">
-  <button class="zoom-btn" data-zoom="in" type="button" aria-label="放大地图" title="放大">＋</button>
+  <button class="zoom-btn" data-zoom="in" type="button" aria-label="放大地图" title="放大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
 
-  <button class="zoom-btn" data-zoom="out" type="button" aria-label="缩小地图" title="缩小">－</button>
+  <button class="zoom-btn" data-zoom="out" type="button" aria-label="缩小地图" title="缩小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button>
   <span class="zoom-sep" aria-hidden="true"></span>
-  <button class="zoom-btn" data-act="settings" type="button" aria-label="设置" title="设置">⚙</button>
+  <button class="zoom-btn" data-act="settings" type="button" aria-label="设置" title="设置"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
 </div>
 
 <!-- 底部 -->
@@ -105,7 +147,7 @@
   <div class="card" id="card" role="dialog" aria-modal="true" aria-labelledby="card-title">
     <div class="card-head">
       <h2 id="card-title">标题</h2>
-      <button class="icon-btn" id="card-close" type="button" aria-label="关闭">×</button>
+      <button class="icon-btn" id="card-close" type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="card-body" id="card-body"></div>
     <div class="card-foot" id="card-foot"></div>
@@ -177,6 +219,6 @@
   </form>
 </template>
 
-<script type="module" src="/js/app.js?v=20261130a"></script>
+<script type="module" src="/js/app.js?v=20261202d"></script>
 </body>
 </html>
