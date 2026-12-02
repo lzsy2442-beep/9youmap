@@ -1,6 +1,33 @@
 ﻿// 荒原纸面地图：Canvas 自绘瓦片 / 经纬网 / 伞 / 金兔子
 // 设计要点：无第三方地图库；未配置天地图 Key 时退化为「纸面经纬网」，不绘制任何行政边界。
 
+
+/* ══ 地理数据按需加载 ══════════════════════════════════════════
+   geo.js（541KB）+ geo-admin1.js（340KB）只在"没有瓦片、退回星图"时才用得到。
+   首屏不拉，真要画星图再补，省掉近 900KB 的关键路径。 */
+const geoState = { phase: 'idle', waiters: [] };
+function loadGeo() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return Promise.resolve(false);
+  if (window.__JR_GEO) return Promise.resolve(true);
+  if (geoState.phase === 'done') return Promise.resolve(true);
+  if (geoState.phase === 'loading') return new Promise((r) => geoState.waiters.push(r));
+  geoState.phase = 'loading';
+  const load = (src) => new Promise((res) => {
+    const el = document.createElement('script');
+    el.src = src;
+    el.onload = res;
+    el.onerror = res;
+    document.head.appendChild(el);
+  });
+  return Promise.all([load('/js/geo.js?v=20261202d'), load('/js/geo-admin1.js?v=20261202d')])
+    .then(() => {
+      geoState.phase = window.__JR_GEO ? 'done' : 'failed';
+      geoState.waiters.forEach((r) => r(!!window.__JR_GEO));
+      geoState.waiters = [];
+      return !!window.__JR_GEO;
+    });
+}
+
 const TILE = 256;
 const MIN_ZOOM = 2.6;
 const ICON_SCALE = 1.3;   // 地图上伞 / 金兔子的整体大小
@@ -30,6 +57,50 @@ function getMarkerImg(kind, same, onload) {
   return img;
 }
 const MAX_ZOOM = 13;
+
+/* 昼 / 夜两套画布配色。页面用 <html data-theme> 标记，这里只负责“画什么颜色”。 */
+const PALETTE = {
+  day: {
+    paper: '#E9DDBF',
+    cityDot: 'rgba(44, 36, 25, 0.5)',
+    cityLabel: 'rgba(44, 36, 25, 0.6)',
+    clusterSame: 'rgba(176, 138, 79, 0.92)',
+    clusterOther: 'rgba(72, 62, 48, 0.62)',
+    clusterStroke: 'rgba(44, 36, 25, 0.65)',
+    clusterText: '#FBF3E2',
+    markerGlow: 'rgba(176, 138, 79, 0.16)',
+    selStroke: 'rgba(140, 59, 43, 0.9)',
+    meDot: '#8C3B2B',
+    umbrellaSame: '#B08A4F',
+    umbrellaOther: '#8A7F6D',
+    tileFilter: 'sepia(0.28) saturate(0.82) contrast(0.94) brightness(1.03)',
+    radarStroke: 'rgba(169, 85, 31, 0.5)',
+    radarSoft: 'rgba(169, 85, 31, 0.26)',
+    radarText: 'rgba(74, 62, 51, 0.88)',
+    radarHalo: 'rgba(255, 250, 238, 0.92)',
+    radarCenter: '#A9551F'
+  },
+  night: {
+    paper: '#0B0E0E',
+    cityDot: 'rgba(187, 168, 147, 0.38)',
+    cityLabel: 'rgba(187, 168, 147, 0.5)',
+    clusterSame: 'rgba(200, 161, 100, 0.9)',
+    clusterOther: 'rgba(109, 116, 110, 0.6)',
+    clusterStroke: 'rgba(237, 226, 210, 0.35)',
+    clusterText: '#0B0E0E',
+    markerGlow: 'rgba(219, 111, 57, 0.2)',
+    selStroke: 'rgba(219, 111, 57, 0.85)',
+    meDot: '#DB6F39',
+    umbrellaSame: '#D98C52',
+    umbrellaOther: '#6D746E',
+    tileFilter: 'invert(1) hue-rotate(180deg) saturate(0.42) brightness(0.92) contrast(1.05)',
+    radarStroke: 'rgba(219, 111, 57, 0.42)',
+    radarSoft: 'rgba(219, 111, 57, 0.22)',
+    radarText: 'rgba(187, 168, 147, 0.75)',
+    radarHalo: 'rgba(7, 9, 9, 0.85)',
+    radarCenter: '#DB6F39'
+  }
+};
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rad = (d) => (d * Math.PI) / 180;
@@ -71,12 +142,17 @@ export class PaperMap {
     this.clusters = [];
     this.hover = null;
     this.selected = null;
+    this.radar = null;   // { lat, lng, km, label }
     this.tileUrl = opts.tileUrl || null; // (z,x,y,layer) => url
+    this.theme = opts.theme
+      || (typeof document !== 'undefined'
+        && document.documentElement.getAttribute('data-theme') === 'night' ? 'night' : 'day');
     this.options = Object.assign(
       { labels: true, rabbits: true, sameOnly: false },
       opts.options || {}
     );
     this.tileCache = new Map();
+    this.tileBaked = new Map();
     this.dragging = false;
     this.moved = 0;
     this.onClick = opts.onClick || (() => {});
@@ -88,10 +164,20 @@ export class PaperMap {
   }
 
   setTileUrl(fn) { this.tileUrl = fn; this.tileCache.clear(); this.dirty = true; }
+  setTheme(theme) {
+    if (theme !== 'night' && theme !== 'day') return;
+    if (this.theme === theme) return;
+    this.theme = theme;
+    this.dirty = true;
+  }
   setCities(cities) { this.cities = cities; this.dirty = true; }
   setMarkers(list) { this.markers = list || []; this.dirty = true; }
   setSelected(id) { this.selected = id; this.dirty = true; }
   setOptions(patch) { Object.assign(this.options, patch || {}); this.dirty = true; }
+  setRadar(r) {
+    this.radar = r && r.km > 0 ? r : null;
+    this.dirty = true;
+  }
   getOptions() { return { ...this.options }; }
   getView() { return { center: this.center, zoom: this.zoom }; }
 
@@ -337,16 +423,163 @@ export class PaperMap {
 
   _draw() {
     const { ctx, w, h } = this;
+    const P = PALETTE[this.theme] || PALETTE.day;
     ctx.save();
     ctx.clearRect(0, 0, w, h);
-    // 纸面
-    ctx.fillStyle = '#E9DDBF';
+
+    const geo = (typeof window !== 'undefined' && window.__JR_GEO) || null;
+    if (this.tileUrl) {
+      // 有瓦片就画瓦片：昼版原色，夜版压暗。细节（省界/地名/道路）和天地图一致，
+      // 这样夜里也能看清位置、把伞放准。
+      ctx.fillStyle = this.theme === 'night' ? '#0A0D0D' : P.paper;
+      ctx.fillRect(0, 0, w, h);
+      this._drawTiles();
+      if (this.theme === 'night') this._nightWash();
+    } else if (this.theme === 'night') {
+      if (!geo) {
+        // 第一次要画星图：把地理数据拉回来，先铺深色纸面，回来再补画
+        loadGeo().then((ok) => { if (ok) this.dirty = true; });
+        ctx.fillStyle = '#060809';
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        this._drawChart();
+      }
+    } else {
+      ctx.fillStyle = P.paper;
+      ctx.fillRect(0, 0, w, h);
+    }
+    // 瓦片自带地名，不再重复画城市名，避免地名叠字
+    if (!this.tileUrl && this.options.labels) this._drawCities();
+    this._drawRadar();
+    this._drawMarkers();
+    ctx.restore();
+  }
+
+  /* 夜版叠在瓦片上的一层：压暗 + 一角铜色暖光 */
+  _nightWash() {
+    const { ctx, w, h } = this;
+    ctx.save();
+    const wash = ctx.createLinearGradient(0, 0, 0, h);
+    wash.addColorStop(0, 'rgba(7, 9, 9, 0.16)');
+    wash.addColorStop(0.5, 'rgba(9, 13, 15, 0.10)');
+    wash.addColorStop(1, 'rgba(5, 7, 7, 0.22)');
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, w, h);
+    const copper = ctx.createRadialGradient(w * 0.78, h * 0.86, 20, w * 0.78, h * 0.86, w * 0.8);
+    copper.addColorStop(0, 'rgba(181, 88, 41, 0.12)');
+    copper.addColorStop(1, 'rgba(181, 88, 41, 0)');
+    ctx.fillStyle = copper;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  /* 夜版星图：只用公有领域的 Natural Earth 海岸线，不画任何行政边界 */
+  _drawChart() {
+    const { ctx, w, h } = this;
+    const geo = window.__JR_GEO;
+    const sea = ctx.createLinearGradient(0, 0, 0, h);
+    sea.addColorStop(0, '#060809');
+    sea.addColorStop(0.55, '#090D0F');
+    sea.addColorStop(1, '#050707');
+    ctx.fillStyle = sea;
     ctx.fillRect(0, 0, w, h);
 
-    if (this.tileUrl) this._drawTiles();
-    // 有天地图注记时不再重复画城市名，避免地名叠字
-    if (!this.tileUrl && this.options.labels) this._drawCities();
-    this._drawMarkers();
+    // 轨道弧：两根半径远大于视口的圆
+    ctx.save();
+    ctx.strokeStyle = 'rgba(219, 111, 57, 0.075)';
+    ctx.lineWidth = 1;
+    for (const s of [
+      { cx: w * 0.12, cy: h * 1.05, r: h * 0.92 },
+      { cx: w * 0.72, cy: h * -0.62, r: h * 1.2 },
+    ]) {
+      ctx.beginPath();
+      ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 陆地
+    const project1 = (lng, lat) => {
+      const p = this.toScreen(lat, lng);
+      return p;
+    };
+    ctx.save();
+    ctx.beginPath();
+    for (const ring of geo.land) {
+      if (!ring || ring.length < 3) continue;
+      for (let i = 0; i < ring.length; i++) {
+        const q = project1(ring[i][0], ring[i][1]);
+        if (i === 0) ctx.moveTo(q.x, q.y);
+        else ctx.lineTo(q.x, q.y);
+      }
+      ctx.closePath();
+    }
+    ctx.fillStyle = '#191412';
+    ctx.fill('evenodd');
+    ctx.strokeStyle = 'rgba(219, 111, 57, 0.34)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+
+    // 国界：更淡的一层
+    ctx.save();
+    ctx.strokeStyle = 'rgba(187, 168, 147, 0.26)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const line of geo.borders) {
+      if (!line || line.length < 2) continue;
+      for (let i = 0; i < line.length; i++) {
+        const q = project1(line[i][0], line[i][1]);
+        if (i === 0) ctx.moveTo(q.x, q.y);
+        else ctx.lineTo(q.x, q.y);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // 省级界线：比国界更淡，但要有，否则夜里看地图没有行政区划
+    const admin1 = (typeof window !== 'undefined' && window.__JR_ADMIN1) || null;
+    if (admin1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(187, 168, 147, 0.34)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const line of admin1) {
+        if (!line || line.length < 2) continue;
+        for (let i = 0; i < line.length; i++) {
+          const q = project1(line[i][0], line[i][1]);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 经纬网
+    ctx.save();
+    ctx.lineWidth = 1;
+    for (let lng = 0; lng <= 180; lng += 5) {
+      const p0 = project1(lng, 80);
+      const p1 = project1(lng, -60);
+      if (p0.x < -40 || p0.x > w + 40) continue;
+      ctx.strokeStyle = lng % 20 === 0 ? 'rgba(187, 168, 147, 0.07)' : 'rgba(187, 168, 147, 0.035)';
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+    for (let lat = -60; lat <= 80; lat += 5) {
+      const p0 = project1(-180, lat);
+      const p1 = project1(180, lat);
+      const py = p0.y;
+      if (py < -40 || py > h + 40) continue;
+      ctx.strokeStyle = lat % 20 === 0 ? 'rgba(187, 168, 147, 0.07)' : 'rgba(187, 168, 147, 0.035)';
+      ctx.beginPath();
+      ctx.moveTo(0, py);
+      ctx.lineTo(w, py);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -388,11 +621,30 @@ export class PaperMap {
       img.src = this.tileUrl(z, x, y, layer);
       this.tileCache.set(key, img);
     }
-    if (img === 'err' || !img.complete || img.naturalWidth === 0) return;
-    // 让底图「旧」下来
-    this.ctx.filter = 'sepia(0.28) saturate(0.82) contrast(0.94) brightness(1.03)';
-    this.ctx.drawImage(img, px, py, size + 0.6, size + 0.6);
-    this.ctx.filter = 'none';
+    if (img === 'err' || !img.complete || img.naturalWidth === 0) {
+      return;
+    }
+    const P = PALETTE[this.theme] || PALETTE.day;
+    let bitmap = img;
+    if (P.tileFilter !== 'none') {
+      // 滤镜烘到离屏 canvas：每块只算一次，主画布上不再挂 ctx.filter
+      // （主画布上直接挂 filter 会把整块图压成黑的，而且每帧重算很慢）
+      const bakeKey = key + '|' + this.theme;
+      bitmap = this.tileBaked.get(bakeKey);
+      if (!bitmap) {
+        const off = document.createElement('canvas');
+        off.width = 256;
+        off.height = 256;
+        const octx = off.getContext('2d');
+        octx.filter = P.tileFilter;
+        octx.drawImage(img, 0, 0, 256, 256);
+        octx.filter = 'none';
+        bitmap = off;
+        if (this.tileBaked.size > 240) this.tileBaked.clear();
+        this.tileBaked.set(bakeKey, off);
+      }
+    }
+    this.ctx.drawImage(bitmap, px, py, size + 0.6, size + 0.6);
   }
 
   _drawCities() {
@@ -402,8 +654,12 @@ export class PaperMap {
     ctx.font = '12px "Songti SC", "Noto Serif SC", "SimSun", serif';
     ctx.textAlign = 'center';
 
+    // 夜版只给"重要城市"打点，否则整张图会变成一片麻点
+    const pool = this.theme === 'night'
+      ? this.cities.filter((c) => LABEL_PRIORITY.some((n) => c.name && c.name.indexOf(n) === 0))
+      : this.cities;
     const pts = [];
-    for (const c of this.cities) {
+    for (const c of pool) {
       const p = this.toScreen(c.lat, c.lng);
       if (p.x < -40 || p.x > w + 40 || p.y < -20 || p.y > h + 20) continue;
       pts.push({ c, x: p.x, y: p.y });
@@ -412,7 +668,7 @@ export class PaperMap {
     // 先点
     for (const p of pts) {
       ctx.beginPath();
-      ctx.fillStyle = 'rgba(44, 36, 25, 0.5)';
+      ctx.fillStyle = (PALETTE[this.theme] || PALETTE.day).cityDot;
       ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
       ctx.fill();
     }
@@ -424,6 +680,7 @@ export class PaperMap {
       return i === -1 ? 999 : i;
     };
     pts.sort((a, b) => prio(a.c.name) - prio(b.c.name));
+    if (this.theme === 'night') pts.length = Math.min(pts.length, 18);
 
     const taken = [];
     const hit = (r) => taken.some((t) =>
@@ -436,8 +693,86 @@ export class PaperMap {
       const rect = { x: p.x, y: p.y - 7, w: tw, h: 13 };
       if (hit(rect)) continue;
       taken.push(rect);
-      ctx.fillStyle = 'rgba(44, 36, 25, 0.6)';
+      ctx.fillStyle = (PALETTE[this.theme] || PALETTE.day).cityLabel;
       ctx.fillText(text, p.x, p.y - 7);
+    }
+    ctx.restore();
+  }
+
+  /* 雷达：以搜索中心为圆心画两圈距离环（半径来自 /api/map/around 的 radiusKm） */
+  _drawRadar() {
+    const r = this.radar;
+    if (!r || !(r.km > 0)) return;
+    const { ctx } = this;
+    const p = this.toScreen(r.lat, r.lng);
+    const scale = TILE * Math.pow(2, this.zoom);
+    const pxPerDeg = scale / 360;
+    const kmPerDeg = 111.32 * Math.cos(rad(r.lat));
+    const px = (km) => (km / kmPerDeg) * pxPerDeg;
+    const P = PALETTE[this.theme] || PALETTE.day;
+    const R = px(r.km);
+    if (!isFinite(R) || R < 10) return;
+
+    const halo = (text, tx, ty) => {
+      ctx.save();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = P.radarHalo;
+      ctx.strokeText(text, tx, ty);
+      ctx.restore();
+    };
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, R, 0, Math.PI * 2);
+    ctx.strokeStyle = P.radarStroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, R / 2, 0, Math.PI * 2);
+    ctx.strokeStyle = P.radarSoft;
+    ctx.stroke();
+
+    for (let a = 0; a < 360; a += 10) {
+      const t = rad(a);
+      const len = a % 30 === 0 ? 6 : 3;
+      ctx.beginPath();
+      ctx.moveTo(p.x + Math.cos(t) * (R - len), p.y + Math.sin(t) * (R - len));
+      ctx.lineTo(p.x + Math.cos(t) * R, p.y + Math.sin(t) * R);
+      ctx.strokeStyle = P.radarSoft;
+      ctx.stroke();
+    }
+
+    ctx.font = '9px "Bodoni Moda", "Times New Roman", serif';
+    ctx.fillStyle = P.radarText;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const ox = p.x + R * 0.707 + 5;
+    const oy = p.y - R * 0.707;
+    const outerLabel = `${r.km} KM`;
+    halo(outerLabel, ox, oy);
+    ctx.fillText(outerLabel, ox, oy);
+    if (R / 2 > 34) {
+      const ix = p.x + (R / 2) * 0.707 + 4;
+      const iy = p.y - (R / 2) * 0.707;
+      const innerLabel = `${Math.round(r.km / 2)} KM`;
+      halo(innerLabel, ix, iy);
+      ctx.fillText(innerLabel, ix, iy);
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 5);
+    ctx.lineTo(p.x + 5, p.y);
+    ctx.lineTo(p.x, p.y + 5);
+    ctx.lineTo(p.x - 5, p.y);
+    ctx.closePath();
+    ctx.fillStyle = P.radarCenter;
+    ctx.fill();
+
+    if (r.label) {
+      ctx.font = '11.5px "Songti SC", "Noto Serif CJK SC", serif';
+      ctx.fillStyle = P.radarText;
+      halo(r.label, p.x + 11, p.y - 11);
+      ctx.fillText(r.label, p.x + 11, p.y - 11);
     }
     ctx.restore();
   }
@@ -469,13 +804,16 @@ export class PaperMap {
         const same = g.items.filter((i) => i.sameServer).length;
         const r = Math.min(9 + Math.sqrt(n) * 2.6, 22);
         ctx.beginPath();
-        ctx.fillStyle = same > 0 ? 'rgba(176, 138, 79, 0.92)' : 'rgba(72, 62, 48, 0.62)';
-        ctx.strokeStyle = 'rgba(44, 36, 25, 0.65)';
+        const PC = PALETTE[this.theme] || PALETTE.day;
+        ctx.fillStyle = same > 0 ? PC.clusterSame : PC.clusterOther;
+        ctx.strokeStyle = PC.clusterStroke;
         ctx.lineWidth = 1.2;
         ctx.arc(g.x, g.y, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#FBF3E2';
+        ctx.fillStyle = (same > 0 || this.theme === 'day')
+          ? (PALETTE[this.theme] || PALETTE.day).clusterText
+          : 'rgba(237, 226, 210, 0.72)';
         ctx.font = `600 ${n > 99 ? 10 : 11}px "Songti SC", serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -501,15 +839,16 @@ export class PaperMap {
     ctx.translate(x, y);
     ctx.scale(ICON_SCALE, ICON_SCALE);
 
+    const PM = PALETTE[this.theme] || PALETTE.day;
     if (same || isMe) {
       ctx.beginPath();
-      ctx.fillStyle = 'rgba(176, 138, 79, 0.16)';
+      ctx.fillStyle = PM.markerGlow;
       ctx.arc(0, -6, 13, 0, Math.PI * 2);
       ctx.fill();
     }
     if (sel || hovered) {
       ctx.beginPath();
-      ctx.strokeStyle = 'rgba(140, 59, 43, 0.9)';
+      ctx.strokeStyle = PM.selStroke;
       ctx.lineWidth = 1.6;
       ctx.setLineDash([3, 3]);
       ctx.arc(0, -6, 15, 0, Math.PI * 2);
@@ -524,12 +863,12 @@ export class PaperMap {
     } else if (kind === 'rabbit') {
       drawRabbit(ctx, same);      // 图片未就绪时的兜底
     } else {
-      drawUmbrella(ctx, same ? '#B08A4F' : '#8A7F6D', same);
+      drawUmbrella(ctx, same ? PM.umbrellaSame : PM.umbrellaOther, same);
     }
 
     if (isMe) {
       ctx.beginPath();
-      ctx.fillStyle = '#8C3B2B';
+      ctx.fillStyle = PM.meDot;
       ctx.arc(0, -22, 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
