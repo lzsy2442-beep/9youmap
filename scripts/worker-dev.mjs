@@ -73,6 +73,11 @@ const ASSETS = {
 if (process.env.SKIP_SCHEMA !== '1') {
   const schema = await readFile(join(ROOT, 'worker', 'schema.sql'), 'utf8');
   sqlite.exec(schema);
+  // OLD_SCHEMA=1 用来模拟「线上老库」：表存在但缺后加的列
+  if (process.env.OLD_SCHEMA === '1') {
+    sqlite.exec('ALTER TABLE users DROP COLUMN bio_public');
+    console.log('[harness] 已模拟老库：users 表没有 bio_public 列');
+  }
 }
 
 const env = {
